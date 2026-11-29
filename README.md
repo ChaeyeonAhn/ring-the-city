@@ -11,6 +11,7 @@ pnpm test         # 엣지·덩어리·음높이 단위 테스트
 ```
 
 - `?debug`: 엣지 오버레이, 덩어리 id, 분석 Hz/ms, 임계값 슬라이더, 울린 횟수
+- 랜딩: EN / KO 토글 (기억됨) → `Allow camera` 한 번에 진입. 카메라 화면은 영어 `Tap to switch`만
 - 화면 탭: 모드 순환 `swim → rain → float` (악기 celesta / marimba / bloop)
 
 ## 파이프라인 (`app/cam/`)
@@ -23,7 +24,7 @@ pnpm test         # 엣지·덩어리·음높이 단위 테스트
 | `creatures.ts` | 세 모드의 생성·움직임·그리기 |
 | `hits.ts` | 물체 원 위 9점 샘플 → 새로 들어간 덩어리면 울림. 음높이 규칙 |
 | `chime.ts` | Tone.js 악기 (glass-projection에서 포팅), E harmonic minor |
-| `glow.ts` | 울린 덩어리 마스크를 스냅샷해서 0.7초 빛나며 퍼짐 + 닿은 점의 리플 |
+| `spark.ts` | 닿은 지점만 표시: 근처 엣지 셀의 가중 평균 = 접촉점, 공분산 주축 = 엣지 방향 → 그 방향으로 짧은 선이 0.5초 번쩍 (벡터라 픽셀 계단 없음) |
 | `Stage.tsx` | rAF 루프 (분석 30Hz), 오버레이, 탭 |
 
 ### 왜 이렇게

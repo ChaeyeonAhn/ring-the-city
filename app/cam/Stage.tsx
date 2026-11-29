@@ -4,14 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { BlobTracker } from "./blobs";
 import { coverCrop } from "./camera";
 import { ring, startChime } from "./chime";
-import { MODES, School, drawCreature, type Mode } from "./creatures";
+import { MODES, School, drawCreature } from "./creatures";
 import { DEFAULT_EDGE, EdgeField, type EdgeParams } from "./edges";
-import { Glows } from "./glow";
 import { HitDetector } from "./hits";
+import { Sparks, contact } from "./spark";
 import s from "./Stage.module.css";
 
 const ANALYSIS_HZ = 30;
-const LABEL: Record<Mode, string> = { swim: "Swim", rain: "Rain", float: "Float" };
 
 type Props = { stream: MediaStream; debug: boolean };
 
@@ -20,7 +19,6 @@ export function Stage({ stream, debug }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const school = useRef(new School());
   const params = useRef<EdgeParams>({ ...DEFAULT_EDGE });
-  const [mode, setMode] = useState<Mode>("swim");
   const [stats, setStats] = useState({ blobs: 0, fps: 0, ms: 0, hi: 0, rings: 0 });
   const tap = useRef<{ x: number; y: number } | null>(null);
 
@@ -30,7 +28,7 @@ export function Stage({ stream, debug }: Props) {
     const small = document.createElement("canvas");
     const sctx = small.getContext("2d", { willReadFrequently: true })!;
     const debugCanvas = document.createElement("canvas");
-    const field = new EdgeField(), tracker = new BlobTracker(), hits = new HitDetector(), glows = new Glows();
+    const field = new EdgeField(), tracker = new BlobTracker(), hits = new HitDetector(), sparks = new Sparks();
 
     video.srcObject = stream;
     void video.play().catch(() => {});
@@ -77,17 +75,18 @@ export function Stage({ stream, debug }: Props) {
         for (const h of found) {
           ring(h.midi, h.velocity, h.voice);
           rings++;
-          glows.add(h.blob, tracker.ids, field.edge, gw, now, h.creature);
+          const c = h.creature;
+          sparks.add(contact(field, c.x, c.y, c.r, W, H), c.r, h.blob.strength, now);
         }
       }
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
       if (ready && debug) drawDebug(ctx, debugCanvas, field, tracker, W, H);
-      if (ready) glows.draw(ctx, now, W / gw, H / gh);
+      sparks.draw(ctx, now);
       for (const c of school.current.creatures) drawCreature(ctx, c);
 
-      if (now - statsAt > 0.5) {
+      if (debug && now - statsAt > 0.5) {
         const span = statsAt ? now - statsAt : 1;
         setStats({ blobs: tracker.blobs.size, fps: frames / span, ms: frames ? anaMs / frames : 0, hi: field.hi, rings });
         statsAt = now;
@@ -113,7 +112,6 @@ export function Stage({ stream, debug }: Props) {
     if (!t || Math.hypot(e.clientX - t.x, e.clientY - t.y) > 12) return;
     const next = MODES[(MODES.indexOf(school.current.mode) + 1) % MODES.length];
     school.current.setMode(next);
-    setMode(next);
   };
 
   return (
@@ -123,21 +121,7 @@ export function Stage({ stream, debug }: Props) {
         <canvas ref={canvasRef} className={s.canvas} />
       </div>
 
-      <div className={`${s.top} label`}>
-        <span>Ring the City</span>
-        <span>{String(stats.blobs).padStart(3, "0")} edges</span>
-      </div>
-
-      <div className={s.bottom}>
-        <div className={`${s.modes} label`}>
-          {MODES.map((m) => (
-            <span key={m} className={m === mode ? s.current : undefined}>
-              {LABEL[m]}
-            </span>
-          ))}
-        </div>
-        <div className={`${s.hint} label`}>Tap to switch · 탭해서 바꾸기</div>
-      </div>
+      <div className={`${s.bottom} label`}>Tap to switch</div>
 
       {debug && (
         <DebugPanel

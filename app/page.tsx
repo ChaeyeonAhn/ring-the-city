@@ -8,12 +8,39 @@ import { Stage } from "./cam/Stage";
 import s from "./page.module.css";
 
 type Phase = "boot" | "desktop" | "gate" | "running";
+type Lang = "en" | "ko";
+
+const T = {
+  en: {
+    sub: "The sound a city makes",
+    allow: "Allow camera",
+    resume: "Resume",
+    insecure: "The camera needs a secure (HTTPS) page.",
+    denied: "Camera access is blocked. Allow it in your browser settings and try again.",
+    failed: "Couldn't open the camera.",
+    phone: "Open this on your phone",
+    here: "Use this computer's camera",
+  },
+  ko: {
+    sub: "도시가 내는 소리",
+    allow: "카메라 허용",
+    resume: "다시 시작",
+    insecure: "카메라는 HTTPS 페이지에서만 열 수 있어요.",
+    denied: "카메라 권한이 막혀 있어요. 브라우저 설정에서 허용한 뒤 다시 시도해 주세요.",
+    failed: "카메라를 열 수 없어요.",
+    phone: "폰으로 열어 주세요",
+    here: "이 컴퓨터 카메라로 보기",
+  },
+} as const;
+
+const LANG_KEY = "ring-the-city:lang";
 
 export default function Page() {
   const [phase, setPhase] = useState<Phase>("boot");
+  const [lang, setLang] = useState<Lang>("en");
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [resumed, setResumed] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<"insecure" | "denied" | "failed" | null>(null);
   const [debug, setDebug] = useState(false);
   const [starting, setStarting] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
@@ -22,6 +49,11 @@ export default function Page() {
     void preloadChime();
     const q = new URLSearchParams(location.search);
     setDebug(q.has("debug"));
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(LANG_KEY);
+    } catch {}
+    setLang(saved === "ko" || saved === "en" ? saved : navigator.language.startsWith("ko") ? "ko" : "en");
     const mobile = matchMedia("(pointer: coarse)").matches && navigator.maxTouchPoints > 0;
     setPhase(mobile || q.has("desktop") ? "gate" : "desktop");
   }, []);
@@ -41,6 +73,13 @@ export default function Page() {
     return () => document.removeEventListener("visibilitychange", onVis);
   }, []);
 
+  const pickLang = (l: Lang) => {
+    setLang(l);
+    try {
+      localStorage.setItem(LANG_KEY, l);
+    } catch {}
+  };
+
   const start = () => {
     setError(null);
     setStarting(true);
@@ -54,64 +93,60 @@ export default function Page() {
         void keepAwake();
       })
       .catch((e: unknown) => {
-        const name = e instanceof Error ? e.name : "";
-        if (e instanceof Error && e.message === "insecure") setError("This page needs HTTPS to use the camera. · 카메라를 쓰려면 HTTPS가 필요해요.");
-        else if (name === "NotAllowedError")
-          setError("Camera access was blocked. Allow it in your browser settings and try again. · 카메라 권한이 막혀 있어요. 브라우저 설정에서 허용한 뒤 다시 시도해 주세요.");
-        else setError("Couldn't open the camera. · 카메라를 열 수 없어요.");
+        if (e instanceof Error && e.message === "insecure") setError("insecure");
+        else if (e instanceof Error && e.name === "NotAllowedError") setError("denied");
+        else setError("failed");
       })
       .finally(() => setStarting(false));
   };
 
   if (phase === "running" && stream) return <Stage stream={stream} debug={debug} />;
   if (phase === "boot") return <main className={s.page} />;
-  if (phase === "desktop") return <Desktop />;
 
+  const t = T[lang];
   return (
     <main className={s.page}>
-      <header className={`${s.header} label`}>Ring the City</header>
+      <nav className={`${s.lang} label`}>
+        {(["en", "ko"] as const).map((l) => (
+          <button key={l} className={l === lang ? s.on : undefined} onClick={() => pickLang(l)} aria-pressed={l === lang}>
+            {l === "en" ? "EN" : "KO"}
+          </button>
+        ))}
+      </nav>
       <section className={s.center}>
-        <h1 className={s.title}>Point your camera at the city.</h1>
-        <p className={s.ko}>카메라로 거리를 비춰 보세요.</p>
-        <p className={s.body}>
-          Things drift across the screen. When one touches an edge — a bottle, a sign, a window frame — it rings.
-        </p>
-        <p className={s.ko}>화면 위를 지나가는 것들이 윤곽에 닿으면 소리가 나요.</p>
-        <button className={s.primary} onClick={start} disabled={starting}>
-          {resumed ? "Tap to resume · 다시 시작" : "Tap to start · 시작하기"}
-        </button>
-        {error && <p className={s.error}>{error}</p>}
+        <h1 className={s.title}>Ring the City</h1>
+        <p className={s.sub}>{t.sub}</p>
+        {phase === "gate" ? (
+          <>
+            <button className={s.allow} onClick={start} disabled={starting}>
+              {resumed ? t.resume : t.allow}
+            </button>
+            {error && <p className={s.error}>{t[error]}</p>}
+          </>
+        ) : (
+          <Desktop phone={t.phone} here={t.here} />
+        )}
       </section>
-      <footer className={s.footer}>
-        <span className="label">Sound on, silent mode off · 소리를 켜고 무음 모드를 꺼 주세요</span>
-        <span className="label">Video stays on your phone. Nothing is uploaded · 영상은 폰 안에서만 처리돼요</span>
-      </footer>
     </main>
   );
 }
 
-function Desktop() {
+function Desktop({ phone, here }: { phone: string; here: string }) {
   const [qr, setQr] = useState<string | null>(null);
   const [url, setUrl] = useState("");
   useEffect(() => {
     const u = location.origin + location.pathname;
     setUrl(u);
-    void QRCode.toDataURL(u, { margin: 0, width: 480, color: { dark: "#111111ff", light: "#ffffffff" } }).then(setQr);
+    void QRCode.toDataURL(u, { margin: 2, width: 480, color: { dark: "#0a0a0aff", light: "#ffffffff" } }).then(setQr);
   }, []);
   return (
-    <main className={s.page}>
-      <header className={`${s.header} label`}>Ring the City</header>
-      <section className={s.center}>
-        <h1 className={s.title}>Open this on your phone.</h1>
-        <p className={s.ko}>폰으로 열어 주세요.</p>
-        <p className={s.body}>It uses the back camera, out on the street.</p>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {qr && <img className={s.qr} src={qr} alt={`QR code for ${url}`} />}
-        <span className="label">{url.replace(/^https?:\/\//, "")}</span>
-        <a className={s.link} href="?desktop">
-          Try with this computer’s camera →
-        </a>
-      </section>
-    </main>
+    <div className={s.desktop}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {qr && <img className={s.qr} src={qr} alt={`QR code for ${url}`} />}
+      <span className="label">{phone}</span>
+      <a className={s.here} href="?desktop">
+        {here} →
+      </a>
+    </div>
   );
 }

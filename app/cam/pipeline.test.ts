@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BlobTracker } from "./blobs";
 import { DEFAULT_EDGE, EdgeField } from "./edges";
 import { pitch } from "./hits";
+import { contact } from "./spark";
 
 const W = 100, H = 160;
 
@@ -95,5 +96,24 @@ describe("pitch", () => {
     const top = pitch(blob(800), { w: W, h: H }, 2, "swim");
     const bottom = pitch(blob(800), { w: W, h: H }, 98, "swim");
     expect(top.midi).toBeGreaterThan(bottom.midi);
+  });
+});
+
+describe("contact", () => {
+  it("lands on the edge the creature touches and follows its direction", () => {
+    const field = new EdgeField();
+    run(scene([[30, 20, 70, 140]]), field); // grid = screen 1:1 below
+    const left = contact(field, 27, 80, 5, W, H); // touching the left (vertical) side
+    expect(left.found).toBe(true);
+    expect(Math.abs(left.x - 30)).toBeLessThan(2.5);
+    expect(Math.abs(left.dy)).toBeGreaterThan(0.95);
+    const top = contact(field, 50, 18, 5, W, H); // touching the top (horizontal) side
+    expect(Math.abs(top.dx)).toBeGreaterThan(0.95);
+  });
+
+  it("is a dot when there is no edge nearby", () => {
+    const field = new EdgeField();
+    run(scene([[30, 20, 70, 140]]), field);
+    expect(contact(field, 50, 80, 5, W, H).found).toBe(false);
   });
 });

@@ -15,3 +15,14 @@ body {
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
 }
+
+/* the whole app sits on black (landing and camera alike) */
+html,
+body {
+  background: var(--black);
+  color: var(--white);
+}
+
+:focus-visible {
+  outline-color: var(--white);
+}
