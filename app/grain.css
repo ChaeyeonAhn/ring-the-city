@@ -1,0 +1,34 @@
+/* 작품 영역에 필름 그레인 오버레이. UI 요소에는 쓰지 않는다.
+   사용: <div class="grain"> <canvas/> </div>
+   애니메이션 그레인이 필요하면 .grain--live 추가. */
+
+.grain {
+  position: relative;
+  isolation: isolate;
+}
+
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--grain-opacity, 0.15);
+  mix-blend-mode: overlay; /* 밝은 곳·어두운 곳 모두에 보이도록. multiply는 어두운 작품에서 사라짐 */
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='1 1 1 0 -1  1 1 1 0 -1  1 1 1 0 -1  0 0 0 0 1'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  background-size: 200px 200px;
+  border-radius: inherit;
+}
+
+.grain--live::after {
+  inset: -50%;
+  animation: grain-shift 0.8s steps(6) infinite;
+}
+
+@keyframes grain-shift {
+  0%   { transform: translate(0, 0); }
+  20%  { transform: translate(-7%, 4%); }
+  40%  { transform: translate(5%, -6%); }
+  60%  { transform: translate(-3%, 8%); }
+  80%  { transform: translate(8%, 2%); }
+  100% { transform: translate(0, 0); }
+}

@@ -1,0 +1,107 @@
+.stage {
+  position: fixed;
+  inset: 0;
+  background: var(--black);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+
+.view {
+  position: absolute;
+  inset: 0;
+}
+
+.video,
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  border-radius: 0;
+}
+
+.video {
+  object-fit: cover;
+}
+
+/* white with a 1px ink rim (like the creatures), so labels read on any street and stay black & white */
+.top,
+.bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  padding-inline: var(--gutter);
+  color: var(--white);
+  text-shadow: 0 0 1px rgba(10, 10, 10, 0.9), 0 0 1px rgba(10, 10, 10, 0.9);
+  pointer-events: none;
+}
+
+.top {
+  top: 0;
+  padding-top: max(var(--sp-4), env(safe-area-inset-top));
+  display: flex;
+  justify-content: space-between;
+}
+
+.bottom {
+  bottom: 0;
+  padding-bottom: max(var(--sp-5), env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.stage :global(.label) {
+  color: var(--white);
+}
+
+.modes {
+  display: flex;
+  gap: var(--sp-5);
+}
+
+.modes span {
+  opacity: 0.45;
+  transition: opacity var(--dur-base) var(--ease);
+}
+
+.modes .current {
+  opacity: 1;
+  font-weight: var(--fw-bold);
+}
+
+.hint {
+  opacity: 0.6;
+}
+
+.debug {
+  position: absolute;
+  left: var(--gutter);
+  right: var(--gutter);
+  bottom: calc(max(var(--sp-5), env(safe-area-inset-bottom)) + 56px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  color: var(--white);
+  text-transform: none;
+  text-shadow: 0 0 1px rgba(10, 10, 10, 0.9), 0 0 1px rgba(10, 10, 10, 0.9);
+  cursor: default;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 64px 1fr 40px;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.row input {
+  border: 0;
+  padding: 0;
+  accent-color: var(--white);
+}
