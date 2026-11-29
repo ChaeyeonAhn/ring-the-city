@@ -20,6 +20,7 @@ let kalimba: Poly | null = null;
 let bloops: InstanceType<ToneModule["Synth"]>[] = [];
 let bloopNext = 0;
 let lastAt = 0;
+let bus: { out: InstanceType<ToneModule["Volume"]>; reverb: InstanceType<ToneModule["Reverb"]>; delay: InstanceType<ToneModule["FeedbackDelay"]> } | null = null;
 
 export function preloadChime() {
   loading ??= import("tone").then((m) => (loaded = m));
@@ -54,6 +55,7 @@ export function startChime(): Promise<void> {
   starting = (async () => {
     const T = loaded ?? (await preloadChime());
     void T.start();
+    T.getContext().lookAhead = 0.05; // notes are scheduled on the beat grid; keep them close to the picture
     const out = new T.Volume(-8).toDestination();
     const reverb = new T.Reverb({ decay: 4.5, preDelay: 0.01, wet: 0.38 }).connect(out);
     const delay = new T.FeedbackDelay({ delayTime: 0.28, feedback: 0.18, wet: 0.12 }).connect(reverb);
@@ -107,6 +109,7 @@ export function startChime(): Promise<void> {
       }).connect(reverb),
     );
 
+    bus = { out, reverb, delay };
     tone = T;
   })().catch((e) => {
     starting = null; // allow a retry on the next gesture
@@ -117,26 +120,38 @@ export function startChime(): Promise<void> {
 
 /** midi note, velocity 0..1 — plays now, dropping hits that come too close together */
 export function ring(midi: number, velocity: number, voice: Voice = "celesta") {
-  if (!tone || !celesta || !shimmer || !marimba || !kalimba) return;
+  if (!tone) return;
   const now = tone.now();
   if (now - lastAt < 0.03) return; // keep bursts from turning into noise
   lastAt = now;
+  playVoice(voice, midi, velocity, now);
+}
+
+/** one note of `voice` at audio-context time `time` (music.ts schedules these on the beat grid) */
+export function playVoice(voice: Voice, midi: number, velocity: number, time: number) {
+  if (!tone || !celesta || !shimmer || !marimba || !kalimba) return;
   const hz = (m: number) => tone!.Frequency(m, "midi").toFrequency();
   if (voice === "celesta") {
     const f = hz(midi);
-    celesta.triggerAttackRelease(f, 1.6, now, velocity);
-    shimmer.triggerAttackRelease(f * 2.76, 0.4, now, velocity * 0.8);
+    celesta.triggerAttackRelease(f, 1.6, time, velocity);
+    shimmer.triggerAttackRelease(f * 2.76, 0.4, time, velocity * 0.8);
   } else if (voice === "marimba") {
-    marimba.triggerAttackRelease(hz(midi - 12), 0.5, now, velocity);
+    marimba.triggerAttackRelease(hz(midi - 12), 0.5, time, velocity);
   } else if (voice === "kalimba") {
-    kalimba.triggerAttackRelease(hz(midi - 12), 1.0, now, velocity * 0.9);
+    kalimba.triggerAttackRelease(hz(midi - 12), 1.0, time, velocity * 0.9);
   } else {
     const b = bloops[bloopNext++ % bloops.length];
     const f = hz(midi - 12);
-    b.frequency.cancelScheduledValues(now);
-    b.triggerAttackRelease(f * 0.7, 0.12, now, velocity * 0.9);
-    b.frequency.exponentialRampToValueAtTime(f * 1.9, now + 0.09);
+    b.frequency.cancelScheduledValues(time);
+    b.triggerAttackRelease(f * 0.7, 0.12, time, velocity * 0.9); // sets the start pitch at `time`
+    b.frequency.exponentialRampToValueAtTime(f * 1.9, time + 0.09); // then the upward "bloop"
   }
+}
+
+/** the Tone module and the effect buses, for music.ts to hang its own instruments on */
+export function audioGraph() {
+  if (!tone || !bus) return null;
+  return { T: tone, ...bus };
 }
 
 // E harmonic minor — the slightly "magical" scale

@@ -1,8 +1,18 @@
 import type { Metadata, Viewport } from "next";
-import { GeistMono } from "geist/font/mono";
+import localFont from "next/font/local";
 import "./tokens.css";
 import "./grain.css";
 import "./globals.css";
+
+// D2Coding (Naver, OFL), Korean subset: one coding font for everything
+const d2 = localFont({
+  src: [
+    { path: "../node_modules/d2coding/fonts/d2coding-subset.woff2", weight: "400" },
+    { path: "../node_modules/d2coding/fonts/d2coding-bold-subset.woff2", weight: "700" },
+  ],
+  variable: "--font-d2",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Ring the City",
@@ -20,13 +30,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={GeistMono.variable}>
-      <head>
-        <link
-          rel="stylesheet"
-          href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
-        />
-      </head>
+    <html lang="en" className={d2.variable}>
       <body>{children}</body>
     </html>
   );

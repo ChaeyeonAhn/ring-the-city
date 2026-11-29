@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { BlobTracker } from "./blobs";
 import { coverCrop } from "./camera";
-import { ring, startChime } from "./chime";
+import { chimeReady, startChime } from "./chime";
 import { MODES, School, drawCreature } from "./creatures";
 import { DEFAULT_EDGE, EdgeField, type EdgeParams } from "./edges";
 import { HitDetector, pitch } from "./hits";
+import { musicRunning, playNote, startMusic, stopMusic } from "./music";
 import { Bouncer } from "./physics";
 import { CreatureRenderer } from "./render";
 import { Sparks, contact } from "./spark";
@@ -14,9 +15,9 @@ import s from "./Stage.module.css";
 
 const ANALYSIS_HZ = 30;
 
-type Props = { stream: MediaStream; debug: boolean };
+type Props = { stream: MediaStream; debug: boolean; lang: "en" | "ko" };
 
-export function Stage({ stream, debug }: Props) {
+export function Stage({ stream, debug, lang }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const glRef = useRef<HTMLCanvasElement>(null);
@@ -76,6 +77,7 @@ export function Stage({ stream, debug }: Props) {
         anaMs += performance.now() - t0;
       }
 
+      if (chimeReady() && !musicRunning()) startMusic(); // the beat comes in once audio is unlocked
       school.current.step(dt, W, H);
       const creatures = school.current.creatures;
 
@@ -89,19 +91,22 @@ export function Stage({ stream, debug }: Props) {
         if (!blob || b.impact < 90 * unit || now - (ballRing.get(b.ball.id) ?? -1) < 0.08) continue;
         ballRing.set(b.ball.id, now);
         const p = pitch(blob, grid, (b.y / H) * gh, "rain");
-        ring(p.midi, Math.min(1, b.impact / (650 * unit)) * (0.4 + 0.6 * p.velocity), "marimba");
+        const wait = playNote(p.midi, Math.min(1, b.impact / (650 * unit)) * (0.4 + 0.6 * p.velocity), "marimba", "16n");
+        if (wait === null) continue;
         rings++;
-        sparks.add({ x: b.x, y: b.y, dx: -b.ny, dy: b.nx, found: true }, b.ball.r, blob.strength, now);
+        sparks.add(b.x, b.y, b.ball.r, blob.strength, now + wait); // glows when its note sounds
       }
       if (ballRing.size > 64) for (const [id, t] of ballRing) if (now - t > 2) ballRing.delete(id);
 
       if (ready) {
         const found = hits.check(creatures, grid, W, H, now);
         for (const h of found) {
-          ring(h.midi, h.velocity, h.voice);
+          const wait = playNote(h.midi, h.velocity, h.voice, "8n");
+          if (wait === null) continue;
           rings++;
           const c = h.creature;
-          sparks.add(contact(field, c.x, c.y, c.r, W, H), c.r, h.blob.strength, now);
+          const at = contact(field, c.x, c.y, c.r, W, H);
+          sparks.add(at.x, at.y, c.r, h.blob.strength, now + wait);
         }
       }
 
@@ -124,6 +129,7 @@ export function Stage({ stream, debug }: Props) {
 
     return () => {
       cancelAnimationFrame(raf);
+      stopMusic();
       video.srcObject = null;
     };
   }, [stream, debug]);
@@ -148,7 +154,9 @@ export function Stage({ stream, debug }: Props) {
         <canvas ref={glRef} className={s.canvas} />
       </div>
 
-      <div className={`${s.bottom} label`}>Tap to switch</div>
+      <div className={s.bottom}>
+        <span className={`${s.hint} label`}>{lang === "ko" ? "탭해서 바꾸기" : "Tap to switch"}</span>
+      </div>
 
       {debug && (
         <DebugPanel

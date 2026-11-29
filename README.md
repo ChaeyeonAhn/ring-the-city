@@ -7,11 +7,12 @@ glass-projection의 "물고기가 유리병에 비치면 울린다"를 실제 �
 pnpm install
 pnpm dev          # http://localhost:3000  (데스크톱은 QR 안내 → ?desktop 으로 웹캠 테스트)
 pnpm dev:phone    # https://<LAN IP>:3000  같은 Wi-Fi의 폰에서 (자체 서명 인증서)
-pnpm test         # 엣지·덩어리·음높이·물리 단위 테스트
+pnpm test         # 엣지·덩어리·음높이·물리·멜로디 단위 테스트
 ```
 
 - `?debug`: 엣지 오버레이, 덩어리 id, 분석 Hz/ms, 임계값 슬라이더, 울린 횟수
-- 랜딩: EN / KO 토글 (기억됨) → `Allow camera` 한 번에 진입. 카메라 화면은 영어 `Tap to switch`만
+- 랜딩: `한 / EN` 토글 (기억됨), 볼륨 안내 → `Allow camera` 한 번에 진입. 카메라 화면 하단엔 `Tap to switch` / `탭해서 바꾸기`만
+- 폰트: D2Coding (OFL, `d2coding` 패키지의 한글 subset woff2를 `next/font/local`로)
 - 화면 탭: 모드 순환 `swim → rain → float` (악기 celesta / marimba / bloop)
 
 ## 파이프라인 (`app/cam/`)
@@ -26,7 +27,8 @@ pnpm test         # 엣지·덩어리·음높이·물리 단위 테스트
 | `render.ts` | WebGL2 셰이더로 그리기. 물고기 = SDF 레이마칭 (몸통·지느러미, 꼬리 흔들림, 은빛 반사), 공 = 실리콘 재질·굴러가는 이음선·충돌 시 찌그러짐·그림자, 비눗방울 = 박막 간섭 (RGB 파장별) + 흘러내리는 두께. 반사에는 카메라 영상을 씀 |
 | `hits.ts` | 물고기·비눗방울: 원 위 9점 샘플 → 새로 들어간 덩어리면 울림 (통과). 음높이 규칙 |
 | `chime.ts` | Tone.js 악기 (glass-projection에서 포팅), E harmonic minor |
-| `spark.ts` | 닿은 지점만 표시: 근처 엣지 셀의 가중 평균 = 접촉점, 공분산 주축 = 엣지 방향 → 그 방향으로 짧은 선이 0.5초 번쩍 (벡터라 픽셀 계단 없음) |
+| `music.ts` | 항상 깔리는 비트 (92 BPM, Em9–Cmaj7–Am7–B7: 킥·스네어·햇·베이스·패드). 부딪힘은 다음 8분(공은 16분) 박에 맞춰, 그때 코드의 구성음 중 목표음에 가까우면서 직전 음에서 크게 뛰지 않는 음으로 울림 |
+| `spark.ts` | 닿은 지점만 표시: 근처 엣지 셀의 가중 평균 = 접촉점에 하얀 블러가 0.5초. 음이 실제로 나는 박에 맞춰 켜짐 |
 | `Stage.tsx` | rAF 루프 (분석 30Hz), 오버레이, 탭 |
 
 ### 왜 이렇게

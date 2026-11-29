@@ -5,6 +5,7 @@ import { pitch } from "./hits";
 import { Bouncer, touch } from "./physics";
 import { School } from "./creatures";
 import { contact } from "./spark";
+import { PROGRESSION, pickNote } from "./music";
 
 const W = 100, H = 160;
 
@@ -166,5 +167,20 @@ describe("physics", () => {
     new Bouncer().step([a, b], null, 1 / 60);
     expect(b.vx).toBeGreaterThan(0);
     expect(b.x - a.x).toBeGreaterThanOrEqual(8 - 1e-6);
+  });
+});
+
+describe("melody", () => {
+  const em = PROGRESSION[0].pcs;
+  it("snaps a hit to a tone of the current chord", () => {
+    const m = pickNote(73, em, null); // C#5 is not in Em9
+    expect(em).toContain(m % 12);
+    expect(Math.abs(m - 73)).toBeLessThanOrEqual(2);
+  });
+  it("prefers a small step from the previous note over a big leap", () => {
+    const free = pickNote(88, em, null);
+    const sung = pickNote(88, em, 71);
+    expect(sung).toBeLessThan(free);
+    expect(em).toContain(sung % 12);
   });
 });

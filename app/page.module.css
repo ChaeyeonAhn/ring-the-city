@@ -10,10 +10,24 @@
   color: var(--white);
 }
 
+/* 한 / EN in one white-bordered box */
 .lang {
   align-self: flex-end;
   display: flex;
-  gap: var(--sp-3);
+  align-items: center;
+  border: 1px solid var(--white);
+  border-radius: 0;
+  padding: 0 var(--sp-2);
+  color: var(--white);
+}
+
+.langItem {
+  display: flex;
+  align-items: center;
+}
+
+.langItem > span {
+  opacity: 0.4;
 }
 
 .lang button {
@@ -23,7 +37,7 @@
   opacity: 0.4;
   background: none;
   border: 0;
-  padding: var(--sp-2) 0;
+  padding: var(--sp-2) var(--sp-2);
   transition: opacity var(--dur-fast) var(--ease);
 }
 
@@ -72,6 +86,13 @@
 
 .allow:disabled {
   opacity: 0.4;
+}
+
+.volume {
+  margin: var(--sp-4) 0 0;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
 }
 
 .error {

@@ -1,17 +1,14 @@
 import type { EdgeField } from "./edges";
 
-// When a creature rings an edge, only the spot it touched lights up: a short line laid along the
-// real edge there, drawn as a vector (no upscaled grid cells), fading in half a second.
+// When a creature rings an edge, only the spot it touched lights up: a soft white glow, fading in
+// half a second.
 //
-// Where and which way: the edge cells in a small window around the creature, weighted by edge
-// magnitude. Their mean is the contact point; their principal axis (2×2 covariance) is the edge's
-// direction. With no edge cells nearby (the creature only grazed the dilated halo), it's a dot.
+// Where: the edge cells in a small window around the creature, weighted by edge magnitude; their
+// mean is the contact point (their principal axis, the edge's direction, is kept for callers).
 
 const LIFE = 0.5;
 const MAX = 24;
-const INK = "rgba(10,10,10,0.55)";
-
-type Spark = { x: number; y: number; dx: number; dy: number; len: number; t0: number; peak: number };
+type Spark = { x: number; y: number; r: number; t0: number; peak: number };
 
 export type Contact = { x: number; y: number; dx: number; dy: number; found: boolean };
 
@@ -49,9 +46,9 @@ export function contact(field: EdgeField, x: number, y: number, r: number, W: nu
 export class Sparks {
   private list: Spark[] = [];
 
-  add(c: Contact, r: number, strength: number, now: number) {
-    const len = c.found ? Math.min(44, Math.max(14, r * 2.2)) : 0;
-    this.list.push({ x: c.x, y: c.y, dx: c.dx, dy: c.dy, len, t0: now, peak: 0.55 + Math.min(1, strength / 0.6) * 0.45 });
+  /** a soft white glow at (x, y) that lights up at time t0 (when its note sounds) */
+  add(x: number, y: number, r: number, strength: number, t0: number) {
+    this.list.push({ x, y, r: Math.min(30, Math.max(12, r * 1.5)), t0, peak: 0.5 + Math.min(1, strength / 0.6) * 0.4 });
     if (this.list.length > MAX) this.list.shift();
   }
 
@@ -59,42 +56,20 @@ export class Sparks {
     this.list = this.list.filter((s) => now - s.t0 < LIFE);
     if (!this.list.length) return;
     ctx.save();
-    ctx.lineCap = "round";
+    ctx.globalCompositeOperation = "lighter";
     for (const s of this.list) {
       const a = (now - s.t0) / LIFE;
+      if (a < 0) continue; // its note hasn't sounded yet
       const fade = s.peak * (1 - a) * (1 - a);
-      const half = (s.len / 2) * (0.55 + 0.45 * (1 - (1 - a) ** 3)); // grows a little along the edge
-      const ax = s.x - s.dx * half, ay = s.y - s.dy * half;
-      const bx = s.x + s.dx * half, by = s.y + s.dy * half;
-
-      // soft halo: one two-stop radial gradient, white → clear
-      const R = 6 + s.len * 0.3;
+      const R = s.r * (0.8 + 0.4 * (1 - (1 - a) ** 3)); // blooms a little as it fades
       const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, R);
-      g.addColorStop(0, "rgba(255,255,255,0.55)");
+      g.addColorStop(0, "rgba(255,255,255,0.85)");
       g.addColorStop(1, "rgba(255,255,255,0)");
-      ctx.globalCompositeOperation = "lighter";
       ctx.globalAlpha = fade;
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(s.x, s.y, R, 0, Math.PI * 2);
       ctx.fill();
-
-      // the line: a faint ink under-stroke keeps it visible on bright surfaces
-      ctx.globalCompositeOperation = "source-over";
-      ctx.beginPath();
-      if (s.len > 0) {
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(bx, by);
-      } else {
-        ctx.moveTo(s.x, s.y);
-        ctx.lineTo(s.x + 0.01, s.y);
-      }
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = s.len > 0 ? 3.5 : 6;
-      ctx.stroke();
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = s.len > 0 ? 1.5 : 4;
-      ctx.stroke();
     }
     ctx.restore();
   }

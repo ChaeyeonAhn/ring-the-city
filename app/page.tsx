@@ -14,6 +14,7 @@ const T = {
   en: {
     sub: "The sound a city makes",
     allow: "Allow camera",
+    volume: "Turn your volume up",
     resume: "Resume",
     insecure: "The camera needs a secure (HTTPS) page.",
     denied: "Camera access is blocked. Allow it in your browser settings and try again.",
@@ -24,6 +25,7 @@ const T = {
   ko: {
     sub: "도시가 내는 소리",
     allow: "카메라 허용",
+    volume: "볼륨을 높여 주세요",
     resume: "다시 시작",
     insecure: "카메라는 HTTPS 페이지에서만 열 수 있어요.",
     denied: "카메라 권한이 막혀 있어요. 브라우저 설정에서 허용한 뒤 다시 시도해 주세요.",
@@ -73,6 +75,10 @@ export default function Page() {
     return () => document.removeEventListener("visibilitychange", onVis);
   }, []);
 
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
   const pickLang = (l: Lang) => {
     setLang(l);
     try {
@@ -100,17 +106,20 @@ export default function Page() {
       .finally(() => setStarting(false));
   };
 
-  if (phase === "running" && stream) return <Stage stream={stream} debug={debug} />;
+  if (phase === "running" && stream) return <Stage stream={stream} debug={debug} lang={lang} />;
   if (phase === "boot") return <main className={s.page} />;
 
   const t = T[lang];
   return (
     <main className={s.page}>
-      <nav className={`${s.lang} label`}>
-        {(["en", "ko"] as const).map((l) => (
-          <button key={l} className={l === lang ? s.on : undefined} onClick={() => pickLang(l)} aria-pressed={l === lang}>
-            {l === "en" ? "EN" : "KO"}
-          </button>
+      <nav className={`${s.lang} label`} aria-label="Language">
+        {(["ko", "en"] as const).map((l, i) => (
+          <span key={l} className={s.langItem}>
+            {i > 0 && <span aria-hidden>/</span>}
+            <button className={l === lang ? s.on : undefined} onClick={() => pickLang(l)} aria-pressed={l === lang}>
+              {l === "en" ? "EN" : "한"}
+            </button>
+          </span>
         ))}
       </nav>
       <section className={s.center}>
@@ -121,6 +130,7 @@ export default function Page() {
             <button className={s.allow} onClick={start} disabled={starting}>
               {resumed ? t.resume : t.allow}
             </button>
+            <p className={s.volume}>{t.volume}</p>
             {error && <p className={s.error}>{t[error]}</p>}
           </>
         ) : (
