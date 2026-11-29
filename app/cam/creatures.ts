@@ -20,15 +20,24 @@ export type Creature = {
   seen: Map<number, number>;
   primed: boolean;
   lastRing: number;
+  // rain balls (physics.ts)
+  spin: number; // roll angle, rad
+  squash: number; // 0..1 impact flattening, springs back
+  squashAng: number; // direction of the last impact normal (screen, y down)
+  still: number; // seconds spent nearly motionless
+  /** 0 = black … 1 = white; the material's albedo */
+  tint: number;
 };
 
 let nextId = 1;
+const TINTS = [0.92, 0.92, 0.06, 0.06, 0.5]; // white and black silicone, the odd grey one
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 function make(mode: Mode, x: number, y: number, vx: number, vy: number, r: number, alpha = 1): Creature {
   return {
     id: nextId++, mode, x, y, vx, vy, r, phase: Math.random() * Math.PI * 2, alpha, leaving: false,
     seen: new Map(), primed: false, lastRing: -1,
+    spin: 0, squash: 0, squashAng: 0, still: 0, tint: TINTS[Math.floor(Math.random() * TINTS.length)],
   };
 }
 
@@ -56,12 +65,11 @@ export class School {
       else if (c.alpha < 1) c.alpha = Math.min(1, c.alpha + dt / 0.6);
 
       if (c.mode === "swim") {
-        c.x += c.vx * dt;
-        c.y += Math.sin(c.phase * 1.7) * 14 * unit * dt;
-      } else if (c.mode === "rain") {
-        c.vy = Math.min(c.vy + 420 * unit * dt, 520 * unit);
+        c.vy = Math.sin(c.phase * 1.7) * 14 * unit; // a gentle up-and-down; the fish tilts with it
         c.x += c.vx * dt;
         c.y += c.vy * dt;
+      } else if (c.mode === "rain") {
+        // moved by physics.ts (gravity, edges, each other)
       } else {
         // slow drift: velocity follows a smooth wandering direction, with a slight upward pull
         const ang = Math.sin(c.phase * 0.31 + c.id) * 2.4 + Math.cos(c.phase * 0.17 + c.id * 1.3) * 1.6;
@@ -83,7 +91,7 @@ export class School {
       if (c.leaving && c.alpha <= 0) return false;
       const m = c.r * 4;
       if (c.mode === "swim") return c.vx > 0 ? c.x < W + m : c.x > -m;
-      if (c.mode === "rain") return c.y < H + m;
+      if (c.mode === "rain") return c.y < H + m && c.x > -m && c.x < W + m;
       return true;
     });
   }
@@ -96,17 +104,18 @@ export class School {
       while (this.spawnAcc >= 1) {
         this.spawnAcc--;
         const dir = Math.random() < 0.5 ? 1 : -1;
-        const r = rand(9, 16) * unit;
+        const r = rand(11, 18) * unit;
         this.creatures.push(
           make("swim", dir > 0 ? -r * 3 : W + r * 3, rand(0.08, 0.92) * H, dir * rand(40, 95) * unit, 0, r),
         );
       }
     } else if (this.mode === "rain") {
-      this.spawnAcc += dt * 3.2;
+      if (active >= 16) return;
+      this.spawnAcc += dt * 2.4;
       while (this.spawnAcc >= 1) {
         this.spawnAcc--;
-        const r = rand(5, 11) * unit;
-        this.creatures.push(make("rain", rand(0.04, 0.96) * W, -r * 2, rand(-8, 8) * unit, rand(0, 60) * unit, r));
+        const r = rand(7, 13) * unit;
+        this.creatures.push(make("rain", rand(0.06, 0.94) * W, -r * 2, rand(-30, 30) * unit, rand(0, 80) * unit, r));
       }
     } else {
       // all floating bubbles appear at once, fading in where they are

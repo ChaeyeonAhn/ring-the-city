@@ -6,7 +6,9 @@ import { coverCrop } from "./camera";
 import { ring, startChime } from "./chime";
 import { MODES, School, drawCreature } from "./creatures";
 import { DEFAULT_EDGE, EdgeField, type EdgeParams } from "./edges";
-import { HitDetector } from "./hits";
+import { HitDetector, pitch } from "./hits";
+import { Bouncer } from "./physics";
+import { CreatureRenderer } from "./render";
 import { Sparks, contact } from "./spark";
 import s from "./Stage.module.css";
 
@@ -17,18 +19,22 @@ type Props = { stream: MediaStream; debug: boolean };
 export function Stage({ stream, debug }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const glRef = useRef<HTMLCanvasElement>(null);
   const school = useRef(new School());
   const params = useRef<EdgeParams>({ ...DEFAULT_EDGE });
   const [stats, setStats] = useState({ blobs: 0, fps: 0, ms: 0, hi: 0, rings: 0 });
   const tap = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
-    const video = videoRef.current!, canvas = canvasRef.current!;
+    const video = videoRef.current!, canvas = canvasRef.current!, glCanvas = glRef.current!;
     const ctx = canvas.getContext("2d")!;
+    const gl = CreatureRenderer.create(glCanvas); // null → plain 2D creatures
     const small = document.createElement("canvas");
     const sctx = small.getContext("2d", { willReadFrequently: true })!;
     const debugCanvas = document.createElement("canvas");
     const field = new EdgeField(), tracker = new BlobTracker(), hits = new HitDetector(), sparks = new Sparks();
+    const bouncer = new Bouncer();
+    const ballRing = new Map<number, number>(); // ball id → last ring time
 
     video.srcObject = stream;
     void video.play().catch(() => {});
@@ -44,9 +50,11 @@ export function Stage({ stream, debug }: Props) {
 
       const W = canvas.clientWidth, H = canvas.clientHeight;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
-        canvas.width = Math.round(W * dpr);
-        canvas.height = Math.round(H * dpr);
+      for (const cv of [canvas, glCanvas]) {
+        if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
+          cv.width = Math.round(W * dpr);
+          cv.height = Math.round(H * dpr);
+        }
       }
 
       if (video.readyState >= 2 && video.videoWidth > 0 && now - lastAnalysis >= 1 / ANALYSIS_HZ - 0.002) {
@@ -62,16 +70,33 @@ export function Stage({ stream, debug }: Props) {
         sctx.drawImage(video, c.sx, c.sy, c.sw, c.sh, 0, 0, c.gw, c.gh);
         const px = sctx.getImageData(0, 0, c.gw, c.gh).data;
         tracker.update(field, field.update(px, c.gw, c.gh, params.current));
+        gl?.setEnv(small);
         ready = true;
         frames++;
         anaMs += performance.now() - t0;
       }
 
       school.current.step(dt, W, H);
+      const creatures = school.current.creatures;
 
       const gw = field.w, gh = field.h;
+      const grid = { ids: tracker.ids, w: gw, h: gh, blobs: tracker.blobs };
+      const balls = creatures.filter((c) => c.mode === "rain");
+      const bounces = bouncer.step(balls, ready ? { field, ids: tracker.ids, W, H } : null, dt);
+      for (const b of bounces) {
+        const blob = tracker.blobs.get(b.blobId);
+        const unit = Math.min(W, H) / 390;
+        if (!blob || b.impact < 90 * unit || now - (ballRing.get(b.ball.id) ?? -1) < 0.08) continue;
+        ballRing.set(b.ball.id, now);
+        const p = pitch(blob, grid, (b.y / H) * gh, "rain");
+        ring(p.midi, Math.min(1, b.impact / (650 * unit)) * (0.4 + 0.6 * p.velocity), "marimba");
+        rings++;
+        sparks.add({ x: b.x, y: b.y, dx: -b.ny, dy: b.nx, found: true }, b.ball.r, blob.strength, now);
+      }
+      if (ballRing.size > 64) for (const [id, t] of ballRing) if (now - t > 2) ballRing.delete(id);
+
       if (ready) {
-        const found = hits.check(school.current.creatures, { ids: tracker.ids, w: gw, h: gh, blobs: tracker.blobs }, W, H, now);
+        const found = hits.check(creatures, grid, W, H, now);
         for (const h of found) {
           ring(h.midi, h.velocity, h.voice);
           rings++;
@@ -84,7 +109,8 @@ export function Stage({ stream, debug }: Props) {
       ctx.clearRect(0, 0, W, H);
       if (ready && debug) drawDebug(ctx, debugCanvas, field, tracker, W, H);
       sparks.draw(ctx, now);
-      for (const c of school.current.creatures) drawCreature(ctx, c);
+      if (gl) gl.draw(creatures, W, H, now);
+      else for (const c of creatures) drawCreature(ctx, c);
 
       if (debug && now - statsAt > 0.5) {
         const span = statsAt ? now - statsAt : 1;
@@ -119,6 +145,7 @@ export function Stage({ stream, debug }: Props) {
       <div className={`${s.view} grain grain--live`}>
         <video ref={videoRef} className={s.video} playsInline muted autoPlay />
         <canvas ref={canvasRef} className={s.canvas} />
+        <canvas ref={glRef} className={s.canvas} />
       </div>
 
       <div className={`${s.bottom} label`}>Tap to switch</div>

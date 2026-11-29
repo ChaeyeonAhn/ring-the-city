@@ -38,6 +38,7 @@ export class HitDetector {
     const sx = grid.w / W, sy = grid.h / H;
     const here = new Set<number>();
     for (const c of creatures) {
+      if (c.mode === "rain") continue; // balls ring when they bounce (physics.ts)
       if (c.alpha < 0.5 || c.leaving) {
         c.primed = false; // fading in/out: track, but never ring
       }

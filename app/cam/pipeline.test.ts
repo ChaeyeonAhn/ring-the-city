@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { BlobTracker } from "./blobs";
 import { DEFAULT_EDGE, EdgeField } from "./edges";
 import { pitch } from "./hits";
+import { Bouncer, touch } from "./physics";
+import { School } from "./creatures";
 import { contact } from "./spark";
 
 const W = 100, H = 160;
@@ -115,5 +117,54 @@ describe("contact", () => {
     const field = new EdgeField();
     run(scene([[30, 20, 70, 140]]), field);
     expect(contact(field, 50, 80, 5, W, H).found).toBe(false);
+  });
+});
+
+describe("physics", () => {
+  const world = () => {
+    const field = new EdgeField(), tracker = new BlobTracker();
+    tracker.update(field, run(scene([[10, 80, 90, 150]]), field)); // a ledge: top edge at y = 80
+    return { field, ids: tracker.ids, W, H };
+  };
+  const ballAt = (x: number, y: number, r = 4) => {
+    const school = new School();
+    school.setMode("rain");
+    school.step(1, W, H);
+    const b = school.creatures.find((c) => c.mode === "rain")!;
+    Object.assign(b, { x, y, vx: 0, vy: 0, r });
+    return b;
+  };
+
+  it("a falling ball bounces off an edge instead of passing through, and bounces again", () => {
+    const w = world(), b = ballAt(50, 20), bouncer = new Bouncer();
+    let bounces = 0, lowest = 0, rising = false;
+    for (let f = 0; f < 240; f++) {
+      const hits = bouncer.step([b], w, 1 / 60);
+      if (hits.some((h) => h.impact > 20)) bounces++;
+      lowest = Math.max(lowest, b.y);
+      if (b.vy < -10) rising = true;
+    }
+    expect(bounces).toBeGreaterThanOrEqual(2);
+    expect(rising).toBe(true);
+    expect(lowest).toBeLessThan(80); // never sank through the ledge
+  });
+
+  it("normals point out of the wall toward the ball", () => {
+    const t = touch({ x: 50, y: 76, r: 4 }, world());
+    expect(t).not.toBeNull();
+    expect(t!.ny).toBeLessThan(-0.9);
+  });
+
+  it("ghosts through when the edge runs right through the ball", () => {
+    const t = touch({ x: 10, y: 115, r: 4 }, world()); // centered on the ledge's left side
+    expect(t).toBeNull();
+  });
+
+  it("balls knock each other apart", () => {
+    const a = ballAt(40, 40), b = ballAt(47, 40);
+    a.vx = 60;
+    new Bouncer().step([a, b], null, 1 / 60);
+    expect(b.vx).toBeGreaterThan(0);
+    expect(b.x - a.x).toBeGreaterThanOrEqual(8 - 1e-6);
   });
 });
