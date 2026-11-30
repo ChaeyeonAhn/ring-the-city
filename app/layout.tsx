@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import "./tokens.css";
-import "./grain.css";
 import "./globals.css";
 
 export const metadata: Metadata = {

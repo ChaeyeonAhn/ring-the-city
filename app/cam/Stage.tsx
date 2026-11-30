@@ -158,7 +158,7 @@ export function Stage({ stream, debug, lang }: Props) {
 
   return (
     <div className={s.stage} onPointerDown={onPointerDown} onPointerUp={onPointerUp}>
-      <div className={`${s.view} grain grain--live`}>
+      <div className={s.view}>
         <video ref={videoRef} className={s.video} playsInline muted autoPlay />
         <canvas ref={canvasRef} className={s.canvas} />
         <canvas ref={glRef} className={s.canvas} />

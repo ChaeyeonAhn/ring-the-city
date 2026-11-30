@@ -38,7 +38,7 @@
   line-height: var(--lh-small);
 }
 
-/* 1. ---------- label [control] */
+/* 1 ---------- label [control] */
 .step {
   display: flex;
   align-items: center;

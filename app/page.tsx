@@ -155,11 +155,11 @@ export default function Page() {
   );
 }
 
-// 1. ---------- label [control]
+// 1 ---------- label [control]
 function Step({ n, label, children }: { n: number; label?: string; children?: React.ReactNode }) {
   return (
     <li className={s.step}>
-      <span className={s.num}>{n}.</span>
+      <span className={s.num}>{n}</span>
       <span className={s.leader} aria-hidden />
       {label && <span>{label}</span>}
       {children}
