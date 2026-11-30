@@ -25,6 +25,7 @@
 
 .title {
   font-size: var(--fs-h1);
+  text-align: center;
 }
 
 .steps {
@@ -90,11 +91,11 @@
   line-height: var(--lh-small);
 }
 
-/* QR and its line sit on the title's left edge */
+/* QR and its line, centred under the title */
 .desktop {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--sp-3);
   margin-top: var(--sp-7); /* same drop as the mobile steps */
 }
@@ -111,14 +112,4 @@
   height: 168px;
   border-radius: 0;
   image-rendering: pixelated;
-}
-
-.here {
-  margin-top: var(--sp-4);
-  color: rgba(255, 255, 255, 0.6);
-  font-size: var(--fs-small);
-}
-
-.here:hover {
-  color: var(--white);
 }

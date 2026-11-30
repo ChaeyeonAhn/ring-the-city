@@ -16,7 +16,6 @@ const T = {
   denied: "카메라 권한이 막혀 있어요. 브라우저 설정에서 허용한 뒤 다시 시도해 주세요.",
   failed: "카메라를 열 수 없어요.",
   phone: "모바일로 열어주세요.",
-  here: "이 컴퓨터 카메라로 보기",
 } as const;
 
 export default function Page() {
@@ -92,7 +91,7 @@ export default function Page() {
               {error && <p className={s.error}>{T[error]}</p>}
             </>
           ) : (
-            <Desktop phone={T.phone} here={T.here} />
+            <Desktop phone={T.phone} />
           )}
         </div>
       </section>
@@ -112,7 +111,7 @@ function Step({ n, label, children }: { n: number; label?: string; children?: Re
   );
 }
 
-function Desktop({ phone, here }: { phone: string; here: string }) {
+function Desktop({ phone }: { phone: string }) {
   const [qr, setQr] = useState<string | null>(null);
   const [url, setUrl] = useState("");
   useEffect(() => {
@@ -125,9 +124,6 @@ function Desktop({ phone, here }: { phone: string; here: string }) {
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {qr && <img className={s.qr} src={qr} alt={`QR code for ${url}`} />}
       <p className={s.phone}>{phone}</p>
-      <a className={s.here} href="?desktop">
-        {here} →
-      </a>
     </div>
   );
 }
