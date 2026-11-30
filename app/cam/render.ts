@@ -1,18 +1,18 @@
-import type { Creature } from "./creatures";
+import { SPECIES, type Creature } from "./creatures";
 
 // The creatures, rendered in WebGL2 on top of the camera image. Each one is a screen-aligned quad
 // whose fragment shader renders the thing itself:
 //
-//   fish    a ray-marched signed distance field: ellipsoid body + peduncle, forked caudal fin,
-//           dorsal/anal/pelvic/pectoral fins as thin plates. The back half sways sideways as it
-//           swims. Silver flanks are mirror-like (guanine), so they reflect the street behind.
-// Each one wears its own colour (palette.ts: complements of the camera's dominant colours).
-//
+//   fish    a ray-marched signed distance field, one of four species (sardine, angelfish,
+//           goldfish, puffer): ellipsoid bodies, fins as thin plates, each with its own markings.
+//           The back half sways sideways as it swims. Shiny skin is mirror-like (guanine), so it
+//           reflects the street behind.
 //   ball    flat: a solid disc in its colour, squashing on impact.
 //   bubble  a soap film: thin-film interference per wavelength (R, G, B) over a swirling,
 //           draining film thickness (thin and dark at the top, thick at the bottom), reflecting
 //           the scene and two window highlights, the far wall seen through it inverted.
 //
+// Each one wears its own colour (palette.ts: complements of the camera's dominant colours).
 // The environment is the camera image itself (the small analysis canvas, already cropped to the
 // screen), so the reflections pick up the real street.
 
@@ -40,6 +40,7 @@ in vec2 vLocal;
 out vec4 outColor;
 
 uniform int uType;        // 0 fish, 1 ball, 2 bubble
+uniform int uKind;        // fish species (creatures.ts SPECIES)
 uniform float uR;         // radius, CSS px
 uniform float uPx;        // one device pixel in r units
 uniform float uDpr;
@@ -105,19 +106,23 @@ float plate(float d2, float z, float t) {
 }
 
 // ---------------------------------------------------------------- fish
+//
+// four species (uKind): 0 sardine, 1 angelfish, 2 goldfish, 3 puffer. Frame: x toward the head,
+// y up, z toward the viewer, units of r.
 
 float gMat;
-float fishMap(vec3 p) {
-  // swimming: the rear sways sideways (toward and away from us), more toward the tail
-  float tw = smoothstep(0.6, -1.7, p.x);
-  float sway = 0.2 * tw * tw * sin(p.x * 2.2 - uPhase * 9.0);
-  p.z -= sway;
 
+// how each species swims: tail sway amplitude, where along the body it starts, tail and fin rates
+float swayAmp() { return uKind == 0 ? 0.2 : uKind == 1 ? 0.08 : uKind == 2 ? 0.3 : 0.06; }
+float swayFrom() { return uKind == 0 ? 0.6 : uKind == 1 ? 0.3 : uKind == 2 ? 0.2 : -0.3; }
+float wagRate() { return uKind == 0 ? 9.0 : uKind == 1 ? 5.0 : uKind == 2 ? 6.0 : 4.0; }
+float flapRate() { return uKind == 3 ? 16.0 : uKind == 1 ? 4.0 : 6.0; }
+
+float sardineMap(vec3 p, float flap) {
   float body = sdEllipsoid(p - vec3(0.12, -0.02, 0.0), vec3(1.24, 0.43, 0.23));
   body = smin(body, sdEllipsoid(p - vec3(0.35, 0.06, 0.0), vec3(0.8, 0.36, 0.2)), 0.2); // a fuller back
   float ped = sdEllipsoid(p - vec3(-0.92, 0.0, 0.0), vec3(0.5, 0.1, 0.06));
   body = smin(body, ped, 0.24);
-
   float tail = min(
     finShape(p.xy, vec2(-1.25, 0.02), vec2(-1.82, 0.44), 0.05, 0.012, 0.07),
     finShape(p.xy, vec2(-1.25, -0.02), vec2(-1.82, -0.44), 0.05, 0.012, 0.07));
@@ -125,11 +130,66 @@ float fishMap(vec3 p) {
   fins = min(fins, plate(finShape(p.xy, vec2(0.28, 0.33), vec2(-0.12, 0.66), 0.13, 0.012, 0.02), p.z, 0.01)); // dorsal
   fins = min(fins, plate(finShape(p.xy, vec2(-0.48, -0.24), vec2(-0.78, -0.4), 0.08, 0.012, 0.0), p.z, 0.01)); // anal
   fins = min(fins, plate(finShape(p.xy, vec2(0.08, -0.34), vec2(-0.16, -0.5), 0.05, 0.01, 0.0), p.z, 0.01)); // pelvic
-  float flap = sin(uPhase * 6.0) * 0.05;
   fins = min(fins, plate(finShape(p.xy, vec2(0.7, -0.1), vec2(0.38, -0.25 + flap), 0.06, 0.012, 0.03), p.z - 0.21, 0.01)); // pectoral
-
   gMat = fins < body ? 1.0 : 0.0;
   return min(body, fins);
+}
+
+// a tall, flat disc with swept-back sails above and below, long pelvic threads, a fan tail
+float angelMap(vec3 p, float flap) {
+  float body = sdEllipsoid(p, vec3(0.74, 0.72, 0.13));
+  body = smin(body, sdEllipsoid(p - vec3(0.48, 0.06, 0.0), vec3(0.32, 0.24, 0.1)), 0.15); // snout
+  body = smin(body, sdEllipsoid(p - vec3(-0.72, 0.0, 0.0), vec3(0.22, 0.12, 0.05)), 0.12);
+  float sails = min(
+    finShape(p.xy, vec2(0.12, 0.55), vec2(-0.85, 1.42), 0.3, 0.015, 0.08),
+    finShape(p.xy, vec2(0.02, -0.55), vec2(-0.8, -1.34), 0.28, 0.015, 0.08));
+  float tail = (length((p.xy - vec2(-0.98, 0.0)) / vec2(0.26, 0.36)) - 1.0) * 0.26;
+  float fins = plate(min(sails, tail), p.z, 0.01);
+  fins = min(fins, plate(finShape(p.xy, vec2(0.3, -0.45), vec2(-0.05, -1.3), 0.03, 0.008, 0.0), p.z - 0.04, 0.008)); // pelvic threads
+  fins = min(fins, plate(finShape(p.xy, vec2(0.35, -0.05), vec2(0.12, -0.18 + flap), 0.05, 0.01, 0.02), p.z - 0.12, 0.01)); // pectoral
+  gMat = fins < body ? 1.0 : 0.0;
+  return min(body, fins);
+}
+
+// chubby body, a big rounded dorsal, and a double veil tail that billows
+float goldMap(vec3 p, float flap) {
+  float body = sdEllipsoid(p - vec3(0.15, 0.0, 0.0), vec3(0.82, 0.52, 0.36));
+  body = smin(body, sdEllipsoid(p - vec3(0.05, -0.12, 0.0), vec3(0.62, 0.44, 0.34)), 0.2); // round belly
+  body = smin(body, sdEllipsoid(p - vec3(-0.62, 0.02, 0.0), vec3(0.32, 0.17, 0.1)), 0.2);
+  float tail = min(
+    finShape(p.xy, vec2(-0.8, 0.04), vec2(-1.55, 0.5), 0.1, 0.22, 0.12),
+    finShape(p.xy, vec2(-0.8, -0.04), vec2(-1.55, -0.5), 0.1, 0.22, 0.12));
+  float fins = plate(tail, p.z, 0.012);
+  fins = min(fins, plate(finShape(p.xy, vec2(0.3, 0.46), vec2(-0.3, 0.7), 0.14, 0.06, 0.04), p.z, 0.01)); // dorsal
+  fins = min(fins, plate(finShape(p.xy, vec2(-0.4, -0.36), vec2(-0.75, -0.6), 0.07, 0.05, 0.0), p.z, 0.01)); // anal
+  fins = min(fins, plate(finShape(p.xy, vec2(0.2, -0.44), vec2(-0.02, -0.7), 0.05, 0.03, 0.0), p.z, 0.01)); // pelvic
+  fins = min(fins, plate(finShape(p.xy, vec2(0.55, -0.12), vec2(0.3, -0.3 + flap), 0.06, 0.03, 0.02), p.z - 0.33, 0.01)); // pectoral
+  gMat = fins < body ? 1.0 : 0.0;
+  return min(body, fins);
+}
+
+// nearly a ball: tiny fins at the back and a pair of fast-fluttering pectorals
+float pufferMap(vec3 p, float flap) {
+  float body = sdEllipsoid(p - vec3(0.05, 0.0, 0.0), vec3(0.72, 0.6, 0.55));
+  body = smin(body, sdEllipsoid(p - vec3(-0.62, 0.0, 0.0), vec3(0.25, 0.14, 0.1)), 0.15);
+  float tail = (length((p.xy - vec2(-0.92, 0.0)) / vec2(0.18, 0.24)) - 1.0) * 0.18;
+  float fins = plate(tail, p.z, 0.012);
+  fins = min(fins, plate(finShape(p.xy, vec2(-0.4, 0.42), vec2(-0.6, 0.62), 0.07, 0.04, 0.0), p.z, 0.01)); // dorsal
+  fins = min(fins, plate(finShape(p.xy, vec2(-0.4, -0.42), vec2(-0.6, -0.6), 0.07, 0.04, 0.0), p.z, 0.01)); // anal
+  fins = min(fins, plate(finShape(p.xy, vec2(0.3, 0.0), vec2(0.1, -0.1 + flap * 2.0), 0.06, 0.05, 0.02), p.z - 0.56, 0.01)); // pectoral
+  gMat = fins < body ? 1.0 : 0.0;
+  return min(body, fins);
+}
+
+float fishMap(vec3 p) {
+  // swimming: the rear sways sideways (toward and away from us), more toward the tail
+  float tw = smoothstep(swayFrom(), swayFrom() - 2.3, p.x);
+  p.z -= swayAmp() * tw * tw * sin(p.x * 2.2 - uPhase * wagRate());
+  float flap = sin(uPhase * flapRate()) * 0.05;
+  if (uKind == 1) return angelMap(p, flap);
+  if (uKind == 2) return goldMap(p, flap);
+  if (uKind == 3) return pufferMap(p, flap);
+  return sardineMap(p, flap);
 }
 
 vec3 fishNormal(vec3 p) {
@@ -137,9 +197,29 @@ vec3 fishNormal(vec3 p) {
   return normalize(e.xyy * fishMap(p + e.xyy) + e.yyx * fishMap(p + e.yyx) + e.yxy * fishMap(p + e.yxy) + e.xxx * fishMap(p + e.xxx));
 }
 
+// angelfish: three dark vertical bars (through the eye, mid-body, tail root), on fins too
+float angelBars(vec2 p) {
+  float bx = p.x + 0.08 * p.y * p.y;
+  return clamp(smoothstep(0.07, 0.04, abs(bx - 0.55)) + smoothstep(0.08, 0.05, abs(bx - 0.02))
+    + smoothstep(0.07, 0.04, abs(bx + 0.55)), 0.0, 1.0);
+}
+
+// offset rows of scallops at a given density
+float scales(vec2 p, vec2 dens) {
+  vec2 su = p * dens;
+  su.x += mod(floor(su.y), 2.0) * 0.5;
+  vec2 sf = fract(su) - 0.5;
+  return smoothstep(0.36, 0.52, length(sf * vec2(1.0, 1.2) + vec2(0.3, 0.0)));
+}
+
+// a thin dark arc: the edge of the gill cover
+float gillArc(vec2 p, vec2 c, float r, float xMax, float yMax) {
+  return smoothstep(0.016, 0.004, abs(length((p - c) * vec2(1.0, 0.78)) - r)) * step(p.x, xMax)
+    * smoothstep(yMax, yMax - 0.12, abs(p.y));
+}
+
 vec4 fish(vec2 q0) {
   vec2 q = vec2(q0.x * uDir, q0.y);
-  if (q.x < -1.95 || q.x > 1.45 || abs(q.y) > 0.78) return vec4(0.0);
   float t = 0.0, minD = 1e3;
   vec3 pMin = vec3(q, 0.7);
   bool hit = false;
@@ -161,6 +241,7 @@ vec4 fish(vec2 q0) {
   vec3 L = normalize(LIGHT), V = vec3(0.0, 0.0, 1.0), H = normalize(L + V);
   vec3 R = reflect(-V, ns);
   float ndl = max(dot(ns, L), 0.0);
+  float nh = max(dot(ns, H), 0.0);
   vec3 sky = vec3(1.0) * smoothstep(-0.3, 0.9, R.y);
   vec3 env = mix(scene(R.xy * uR * 1.6) * 1.15, sky, 0.35);
 
@@ -168,49 +249,81 @@ vec4 fish(vec2 q0) {
   if (mat > 0.5) {
     // fins: thin, translucent, with rays
     float rays = 0.5 + 0.5 * sin((p.y * 1.0 - p.x * 0.55) * 120.0);
-    vec3 c = mix(vec3(0.32), col * 0.8, 0.75) * (0.45 + 0.55 * ndl) + env * 0.12 + pow(max(dot(ns, H), 0.0), 30.0) * 0.25;
+    vec3 c = mix(vec3(0.32), col * 0.8, 0.75) * (0.45 + 0.55 * ndl) + env * 0.12 + pow(nh, 30.0) * 0.25;
     c *= 0.8 + 0.25 * rays;
-    float a = (0.42 + 0.14 * rays) * cov * uAlpha;
+    float a = 0.42 + 0.14 * rays;
+    if (uKind == 1) c *= 1.0 - 0.8 * angelBars(p.xy);
+    if (uKind == 2) a = 0.5 + 0.12 * rays; // goldfish veils are a little denser
+    if (uKind == 3) a = 0.3 + 0.1 * rays; // puffer fins are nearly clear
+    a *= cov * uAlpha;
     return vec4(toSrgb(c) * a, a);
   }
 
-  // counter-shading in the body colour: deep back, coloured flank, pale belly
-  float back = smoothstep(-0.02, 0.26, p.y + 0.06 * p.x);
-  float belly = smoothstep(-0.05, -0.3, p.y);
-  vec3 alb = mix(mix(vec3(0.4), col, 0.8), col * 0.08 + 0.004, back);
-  alb = mix(alb, mix(vec3(0.7), col, 0.3), belly * 0.6);
-  // a row of dark spots along the upper flank (sardine)
-  float sx = p.x * 4.4;
-  float spot = smoothstep(0.05, 0.03, length(vec2((fract(sx) - 0.5) / 4.4, p.y - 0.13)))
-    * step(-0.45, p.x) * step(p.x, 0.72);
-  alb *= 1.0 - 0.75 * spot;
-  // scales: offset rows of scallops, only on the trunk
-  vec2 su = p.xy * vec2(15.0, 17.0);
-  su.x += mod(floor(su.y), 2.0) * 0.5;
-  vec2 sf = fract(su) - 0.5;
-  float scallop = smoothstep(0.36, 0.52, length(sf * vec2(1.0, 1.2) + vec2(0.3, 0.0)));
-  float trunk = smoothstep(0.92, 0.72, p.x) * smoothstep(-1.2, -0.9, p.x);
-  float lateral = smoothstep(0.012, 0.0, abs(p.y - 0.01 - 0.05 * p.x)) * trunk;
-  // gill cover and mouth
-  float gill = smoothstep(0.016, 0.004, abs(length((p.xy - vec2(1.2, -0.03)) * vec2(1.0, 0.78)) - 0.45))
-    * step(p.x, 1.08) * smoothstep(0.32, 0.2, abs(p.y));
-  float mouth = smoothstep(0.012, 0.0, abs(p.y + 0.07 - 0.25 * (p.x - 1.3))) * step(1.16, p.x);
+  vec3 alb;
+  float silver, marks;
+  vec3 eye; // xy centre, z radius
+  if (uKind == 1) {
+    // angelfish: pale, satin body in its colour, crossed by three dark bars
+    float back = smoothstep(-0.1, 0.5, p.y);
+    alb = mix(mix(vec3(0.8), col, 0.45), col * 0.5, back * 0.4);
+    float bars = angelBars(p.xy);
+    alb = mix(alb, col * 0.06 + 0.004, bars * 0.9);
+    silver = 0.5 * (1.0 - bars);
+    marks = gillArc(p.xy, vec2(0.78, 0.0), 0.32, 0.62, 0.42);
+    eye = vec3(0.6, 0.12, 0.085);
+  } else if (uKind == 2) {
+    // goldfish: saturated, metallic, big scales, a paler belly
+    float belly = smoothstep(0.0, -0.4, p.y);
+    alb = mix(col, mix(vec3(0.9), col, 0.5), belly * 0.7);
+    float trunk = smoothstep(0.75, 0.5, p.x) * smoothstep(-0.8, -0.5, p.x);
+    silver = 0.45 * (1.0 - 0.4 * scales(p.xy, vec2(8.0, 9.0)) * trunk);
+    marks = gillArc(p.xy, vec2(1.05, -0.02), 0.42, 0.82, 0.4)
+      + smoothstep(0.012, 0.0, abs(p.y + 0.06)) * step(0.93, p.x);
+    eye = vec3(0.72, 0.14, 0.11);
+  } else if (uKind == 3) {
+    // puffer: its colour on the back with dark spots, a white belly, matte skin
+    float back = smoothstep(-0.25, 0.2, p.y);
+    alb = mix(vec3(0.85), col * 0.8, back);
+    vec2 sp = p.xy * 5.0, cell = floor(sp);
+    vec2 jit = vec2(hash12(cell + 3.1), hash12(cell + 7.7)) - 0.5;
+    float spot = smoothstep(0.26, 0.18, length(fract(sp) - 0.5 + jit * 0.4)) * step(0.35, hash12(cell)) * back;
+    alb = mix(alb, col * 0.08, spot * 0.85);
+    silver = 0.12;
+    marks = smoothstep(0.03, 0.015, length((p.xy - vec2(0.76, -0.06)) * vec2(1.6, 1.0))); // little round mouth
+    eye = vec3(0.42, 0.22, 0.13);
+  } else {
+    // sardine: counter-shading in its colour (deep back, coloured flank, pale belly), a row of spots
+    float back = smoothstep(-0.02, 0.26, p.y + 0.06 * p.x);
+    float belly = smoothstep(-0.05, -0.3, p.y);
+    alb = mix(mix(vec3(0.4), col, 0.8), col * 0.08 + 0.004, back);
+    alb = mix(alb, mix(vec3(0.7), col, 0.3), belly * 0.6);
+    float sx = p.x * 4.4;
+    float spot = smoothstep(0.05, 0.03, length(vec2((fract(sx) - 0.5) / 4.4, p.y - 0.13)))
+      * step(-0.45, p.x) * step(p.x, 0.72);
+    alb *= 1.0 - 0.75 * spot;
+    float trunk = smoothstep(0.92, 0.72, p.x) * smoothstep(-1.2, -0.9, p.x);
+    float lateral = smoothstep(0.012, 0.0, abs(p.y - 0.01 - 0.05 * p.x)) * trunk;
+    silver = (1.0 - back * 0.75) * (1.0 - 0.3 * scales(p.xy, vec2(15.0, 17.0)) * trunk);
+    marks = gillArc(p.xy, vec2(1.2, -0.03), 0.45, 1.08, 0.32)
+      + smoothstep(0.012, 0.0, abs(p.y + 0.07 - 0.25 * (p.x - 1.3))) * step(1.16, p.x) + lateral * 0.5;
+    eye = vec3(0.98, 0.07, 0.1);
+  }
 
-  float silver = (1.0 - back * 0.75) * (1.0 - 0.3 * scallop * trunk);
   float fres = mix(0.35, 0.95, pow(1.0 - max(ns.z, 0.0), 2.0));
   float refl = silver * fres;
   vec3 c = alb * (0.28 + 0.15 * ns.y + 0.72 * ndl) * (1.0 - refl * 0.55);
-  c += env * mix(vec3(1.0), tint, 0.5) * refl * 0.75; // iridescent: the flank's mirror takes the hue
-  c += pow(max(dot(ns, H), 0.0), 70.0) * 0.9 * silver + pow(max(dot(ns, H), 0.0), 12.0) * 0.08;
-  c *= 1.0 - 0.45 * (gill + mouth + lateral * 0.5);
+  c += env * mix(vec3(1.0), tint, 0.5) * refl * 0.75; // iridescent: the mirror-like skin takes the hue
+  c += pow(nh, 70.0) * 0.9 * max(silver, 0.3) + pow(nh, 12.0) * 0.08; // every fish looks wet
+  c *= 1.0 - 0.45 * clamp(marks, 0.0, 1.0);
 
   // eye: silver iris, black pupil, a wet catch-light
-  float e = length(p.xy - vec2(0.98, 0.07));
-  if (e < 0.1) {
-    float iris = smoothstep(0.1, 0.09, e);
-    vec3 eye = mix(vec3(0.35), vec3(0.004), smoothstep(0.058, 0.05, e));
-    eye += smoothstep(0.022, 0.012, length(p.xy - vec2(0.96, 0.1))) * 1.4;
-    c = mix(c * 0.4, eye, iris);
+  float e = length(p.xy - eye.xy);
+  if (e < eye.z) {
+    float k = eye.z / 0.1;
+    float iris = smoothstep(eye.z, eye.z - 0.01, e);
+    vec3 ey = mix(vec3(0.35), vec3(0.004), smoothstep(0.058 * k, 0.05 * k, e));
+    ey += smoothstep(0.022 * k, 0.012 * k, length(p.xy - eye.xy - vec2(-0.02, 0.03) * k)) * 1.4;
+    c = mix(c * 0.4, ey, iris);
   }
   float a = cov * uAlpha;
   return vec4(toSrgb(c) * a, a);
@@ -295,7 +408,7 @@ void main() {
 `;
 
 const NAMES = [
-  "uRes", "uCenter", "uHalf", "uAngle", "uR", "uType", "uPx", "uDpr", "uResPx", "uTime", "uPhase", "uAlpha",
+  "uRes", "uCenter", "uHalf", "uAngle", "uR", "uType", "uKind", "uPx", "uDpr", "uResPx", "uTime", "uPhase", "uAlpha",
   "uDir", "uColor", "uSquash", "uSquashAng", "uSeed", "uEnv",
 ] as const;
 
@@ -377,8 +490,7 @@ export class CreatureRenderer {
       let hx = c.r * 1.25, hy = c.r * 1.25, angle = 0, dir = 1;
       if (type === 0) {
         dir = c.vx >= 0 ? 1 : -1;
-        hx = c.r * 2.0;
-        hy = c.r * 0.85;
+        [hx, hy] = SPECIES[c.kind].quad.map((k) => k * c.r);
         angle = Math.atan2(-c.vy, Math.abs(c.vx) + 1e-3) * dir;
       } else if (type === 1) {
         hx = hy = c.r * 1.35; // room for the squash
@@ -386,6 +498,7 @@ export class CreatureRenderer {
         hx = hy = c.r * 1.1;
       }
       gl.uniform1i(u.uType, type);
+      gl.uniform1i(u.uKind, c.kind);
       gl.uniform2f(u.uCenter, c.x, c.y);
       gl.uniform2f(u.uHalf, hx, hy);
       gl.uniform1f(u.uAngle, angle);

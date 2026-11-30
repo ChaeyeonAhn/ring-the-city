@@ -6,6 +6,20 @@ import { css, type RGB } from "./palette";
 export type Mode = "swim" | "rain" | "float";
 export const MODES: Mode[] = ["swim", "rain", "float"];
 
+// Fish species: each has its own silhouette and markings (render.ts) and its own way of swimming.
+//   r       body radius range, px on a 390px phone
+//   speed   px/s range
+//   bob     up-and-down amplitude (px) and rate (rad/s)
+//   quad    half size of the drawing quad in units of r (tall angelfish, long-tailed goldfish …)
+//   tall    2D fallback: body height relative to the sardine
+type Species = { r: [number, number]; speed: [number, number]; bob: [number, number]; quad: [number, number]; tall: number };
+export const SPECIES: Species[] = [
+  { r: [10, 15], speed: [60, 100], bob: [12, 1.9], quad: [2.0, 0.85], tall: 1 }, // sardine: slim, quick
+  { r: [13, 18], speed: [26, 42], bob: [8, 0.9], quad: [1.35, 1.58], tall: 1.9 }, // angelfish: tall sails, glides
+  { r: [12, 16], speed: [34, 58], bob: [14, 1.3], quad: [1.95, 0.9], tall: 1.2 }, // goldfish: chubby, veil tail
+  { r: [10, 14], speed: [18, 32], bob: [18, 1.1], quad: [1.25, 0.78], tall: 1.5 }, // puffer: round, bobs slowly
+];
+
 export type Creature = {
   id: number;
   mode: Mode;
@@ -15,6 +29,8 @@ export type Creature = {
   vy: number;
   r: number;
   phase: number;
+  /** fish species, index into SPECIES (0 for balls and bubbles) */
+  kind: number;
   /** 0..1 fade; leaving creatures fade to 0 and are removed */
   alpha: number;
   leaving: boolean;
@@ -33,9 +49,9 @@ export type Creature = {
 let nextId = 1;
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
-function make(mode: Mode, color: RGB, x: number, y: number, vx: number, vy: number, r: number, alpha = 1): Creature {
+function make(mode: Mode, color: RGB, x: number, y: number, vx: number, vy: number, r: number, alpha = 1, kind = 0): Creature {
   return {
-    id: nextId++, mode, x, y, vx, vy, r, phase: Math.random() * Math.PI * 2, alpha, leaving: false,
+    id: nextId++, mode, kind, x, y, vx, vy, r, phase: Math.random() * Math.PI * 2, alpha, leaving: false,
     seen: new Map(), primed: false, lastRing: -1,
     squash: 0, squashAng: 0, still: 0, color,
   };
@@ -48,6 +64,19 @@ export class School {
   paint: () => RGB = () => [1, 1, 1];
   private spawnAcc = 0;
   private t = 0;
+  private kinds: number[] = [];
+
+  /** species come from a shuffled bag too, so every kind shows up */
+  private nextKind() {
+    if (!this.kinds.length) {
+      this.kinds = SPECIES.map((_, i) => i);
+      for (let i = this.kinds.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [this.kinds[i], this.kinds[j]] = [this.kinds[j], this.kinds[i]];
+      }
+    }
+    return this.kinds.pop()!;
+  }
 
   setMode(mode: Mode) {
     if (mode === this.mode) return;
@@ -67,7 +96,8 @@ export class School {
       else if (c.alpha < 1) c.alpha = Math.min(1, c.alpha + dt / 0.6);
 
       if (c.mode === "swim") {
-        c.vy = Math.sin(c.phase * 1.7) * 14 * unit; // a gentle up-and-down; the fish tilts with it
+        const [amp, rate] = SPECIES[c.kind].bob;
+        c.vy = Math.sin(c.phase * rate) * amp * unit; // a gentle up-and-down; the fish tilts with it
         c.x += c.vx * dt;
         c.y += c.vy * dt;
       } else if (c.mode === "rain") {
@@ -106,10 +136,11 @@ export class School {
       while (this.spawnAcc >= 1) {
         this.spawnAcc--;
         const dir = Math.random() < 0.5 ? 1 : -1;
-        const r = rand(11, 18) * unit;
-        this.creatures.push(
-          make("swim", this.paint(), dir > 0 ? -r * 3 : W + r * 3, rand(0.08, 0.92) * H, dir * rand(40, 95) * unit, 0, r),
-        );
+        const kind = this.nextKind();
+        const sp = SPECIES[kind];
+        const r = rand(...sp.r) * unit;
+        const vx = dir * rand(...sp.speed) * unit;
+        this.creatures.push(make("swim", this.paint(), dir > 0 ? -r * 3 : W + r * 3, rand(0.08, 0.92) * H, vx, 0, r, 1, kind));
       }
     } else if (this.mode === "rain") {
       if (active >= 16) return;
@@ -167,7 +198,7 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: Creature) {
 function drawFish(ctx: CanvasRenderingContext2D, c: Creature, fill: string) {
   const dir = c.vx >= 0 ? 1 : -1;
   ctx.scale(dir, 1);
-  const L = c.r * 1.25, H = c.r * 0.62;
+  const L = c.r * 1.25, H = c.r * 0.62 * SPECIES[c.kind].tall;
   const wag = Math.sin(c.phase * 9) * 0.35;
   ctx.beginPath();
   // body: two curves nose → tail root
