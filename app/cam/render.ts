@@ -6,9 +6,9 @@ import type { Creature } from "./creatures";
 //   fish    a ray-marched signed distance field: ellipsoid body + peduncle, forked caudal fin,
 //           dorsal/anal/pelvic/pectoral fins as thin plates. The back half sways sideways as it
 //           swims. Silver flanks are mirror-like (guanine), so they reflect the street behind.
-//   ball    an analytic sphere in solid silicone: wrapped diffuse, a broad satin highlight plus a
-//           sharp clear one, Fresnel reflection of the scene, a moulding seam that rolls with it,
-//           a squash on impact and a soft contact shadow on the world.
+// Each one wears its own colour (palette.ts: complements of the camera's dominant colours).
+//
+//   ball    flat: a solid disc in its colour, squashing on impact.
 //   bubble  a soap film: thin-film interference per wavelength (R, G, B) over a swirling,
 //           draining film thickness (thin and dark at the top, thick at the bottom), reflecting
 //           the scene and two window highlights, the far wall seen through it inverted.
@@ -49,8 +49,7 @@ uniform float uPhase;
 uniform float uAlpha;
 uniform float uDir;       // fish: +1 faces right, -1 left
 uniform float uAngle;
-uniform float uTint;
-uniform float uSpin;
+uniform vec3 uColor;      // body colour, sRGB (palette.ts)
 uniform float uSquash;
 uniform float uSquashAng; // creature frame, y up
 uniform float uSeed;
@@ -62,6 +61,8 @@ const float PI = 3.14159265;
 vec3 toLin(vec3 c) { return pow(c, vec3(2.2)); }
 vec3 toSrgb(vec3 c) { return pow(max(c, 0.0), vec3(1.0 / 2.2)); }
 vec2 rot2(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(c * v.x - s * v.y, s * v.x + c * v.y); }
+// the body colour's hue at unit brightness (white stays white): tints reflections without darkening them
+vec3 hueTint(vec3 lin) { return normalize(lin + 1e-4) * 1.7320508; }
 
 // the camera image around this pixel, offset by a screen-frame vector (CSS px, y up)
 vec3 scene(vec2 off) {
@@ -163,20 +164,21 @@ vec4 fish(vec2 q0) {
   vec3 sky = vec3(1.0) * smoothstep(-0.3, 0.9, R.y);
   vec3 env = mix(scene(R.xy * uR * 1.6) * 1.15, sky, 0.35);
 
+  vec3 col = toLin(uColor), tint = hueTint(col);
   if (mat > 0.5) {
     // fins: thin, translucent, with rays
     float rays = 0.5 + 0.5 * sin((p.y * 1.0 - p.x * 0.55) * 120.0);
-    vec3 c = vec3(0.32) * (0.45 + 0.55 * ndl) + env * 0.12 + pow(max(dot(ns, H), 0.0), 30.0) * 0.25;
+    vec3 c = mix(vec3(0.32), col * 0.8, 0.75) * (0.45 + 0.55 * ndl) + env * 0.12 + pow(max(dot(ns, H), 0.0), 30.0) * 0.25;
     c *= 0.8 + 0.25 * rays;
     float a = (0.42 + 0.14 * rays) * cov * uAlpha;
     return vec4(toSrgb(c) * a, a);
   }
 
-  // counter-shading: dark back, silver flank, white belly
+  // counter-shading in the body colour: deep back, coloured flank, pale belly
   float back = smoothstep(-0.02, 0.26, p.y + 0.06 * p.x);
   float belly = smoothstep(-0.05, -0.3, p.y);
-  float alb = mix(0.4, 0.012, back);
-  alb = mix(alb, 0.7, belly * 0.6);
+  vec3 alb = mix(mix(vec3(0.4), col, 0.8), col * 0.08 + 0.004, back);
+  alb = mix(alb, mix(vec3(0.7), col, 0.3), belly * 0.6);
   // a row of dark spots along the upper flank (sardine)
   float sx = p.x * 4.4;
   float spot = smoothstep(0.05, 0.03, length(vec2((fract(sx) - 0.5) / 4.4, p.y - 0.13)))
@@ -197,8 +199,8 @@ vec4 fish(vec2 q0) {
   float silver = (1.0 - back * 0.75) * (1.0 - 0.3 * scallop * trunk);
   float fres = mix(0.35, 0.95, pow(1.0 - max(ns.z, 0.0), 2.0));
   float refl = silver * fres;
-  vec3 c = vec3(alb) * (0.28 + 0.15 * ns.y + 0.72 * ndl) * (1.0 - refl * 0.55);
-  c += env * refl * 0.75;
+  vec3 c = alb * (0.28 + 0.15 * ns.y + 0.72 * ndl) * (1.0 - refl * 0.55);
+  c += env * mix(vec3(1.0), tint, 0.5) * refl * 0.75; // iridescent: the flank's mirror takes the hue
   c += pow(max(dot(ns, H), 0.0), 70.0) * 0.9 * silver + pow(max(dot(ns, H), 0.0), 12.0) * 0.08;
   c *= 1.0 - 0.45 * (gill + mouth + lateral * 0.5);
 
@@ -214,42 +216,19 @@ vec4 fish(vec2 q0) {
   return vec4(toSrgb(c) * a, a);
 }
 
-// ---------------------------------------------------------------- silicone ball
+// ---------------------------------------------------------------- flat ball
 
 vec4 ball(vec2 q) {
+  // squashed along the last impact normal, springing back
   vec2 u = rot2(q, -uSquashAng);
   u.x /= 1.0 - 0.22 * uSquash;
   u.y /= 1.0 + 0.12 * uSquash;
   float rr = length(u);
   float cov = clamp(0.5 - (rr - 1.0) / uPx, 0.0, 1.0);
-
-  // soft contact shadow on the world, down and to the right of the light
-  float sd = length((q - vec2(0.32, -0.55)) / vec2(1.0, 0.82));
-  float sh = (1.0 - smoothstep(0.45, 1.4, sd)) * 0.42;
-
-  vec3 c = vec3(0.0);
-  if (cov > 0.0) {
-    vec2 uc = u / max(rr, 1.0);
-    vec3 n = normalize(vec3(rot2(uc, uSquashAng), sqrt(max(0.0, 1.0 - dot(uc, uc)))));
-    vec3 L = normalize(LIGHT), V = vec3(0.0, 0.0, 1.0), H = normalize(L + V);
-    vec3 R = reflect(-V, n);
-    // the moulding seam, a great circle that rolls with the ball
-    vec3 m = vec3(rot2(n.xy, -uSpin), n.z);
-    float seam = smoothstep(0.045, 0.015, abs(dot(m, normalize(vec3(0.0, 0.5, 0.86)))));
-    float alb = mix(0.012, 0.8, uTint * uTint);
-    float wrap = max(0.0, (dot(n, L) + 0.3) / 1.3);
-    float ao = 0.5 + 0.5 * smoothstep(-1.0, 0.5, n.y);
-    vec3 bounce = scene(n.xy * uR * 1.4) * 0.3;               // light bounced off the street
-    vec3 diff = vec3(alb) * (wrap * 0.95 + 0.12 + bounce) * ao;
-    diff += vec3(alb) * 0.18 * pow(1.0 - max(n.z, 0.0), 2.0) * uTint; // light scattering through the rim
-    float nh = max(dot(n, H), 0.0);
-    float spec = pow(nh, 28.0) * 0.32 + pow(nh, 380.0) * 1.6;  // satin sheen + a clear glint
-    float fres = 0.04 + 0.96 * pow(1.0 - max(n.z, 0.0), 5.0);
-    vec3 env = mix(scene(R.xy * uR * 2.0), vec3(1.0) * smoothstep(-0.2, 1.0, R.y), 0.4);
-    c = diff * (1.0 - 0.4 * seam) + spec * (1.0 - 0.6 * seam) + env * fres * 0.7;
-  }
-  float a = (cov + sh * (1.0 - cov)) * uAlpha;
-  return vec4(toSrgb(c) * cov * uAlpha, a);
+  if (cov <= 0.0) return vec4(0.0);
+  // one flat colour, nothing else
+  float a = cov * uAlpha;
+  return vec4(uColor * a, a);
 }
 
 // ---------------------------------------------------------------- soap bubble
@@ -292,6 +271,7 @@ vec4 bubble(vec2 q) {
 
   vec3 c = Rf * envF * 1.15 + Rb * envB * 0.5;
   c = mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 0.75); // soap colours are pastel, not neon
+  c *= mix(vec3(1.0), hueTint(toLin(uColor)), 0.55);       // tinted soap: the bubble's own hue
   // window highlights: one up-left on the front wall, its smaller twin low-right on the back wall
   vec2 h1 = n.xy - vec2(-0.43, 0.45);
   float win = smoothstep(0.2, 0.1, abs(h1.x + 0.25 * h1.y)) * smoothstep(0.15, 0.07, abs(h1.y));
@@ -316,7 +296,7 @@ void main() {
 
 const NAMES = [
   "uRes", "uCenter", "uHalf", "uAngle", "uR", "uType", "uPx", "uDpr", "uResPx", "uTime", "uPhase", "uAlpha",
-  "uDir", "uTint", "uSpin", "uSquash", "uSquashAng", "uSeed", "uEnv",
+  "uDir", "uColor", "uSquash", "uSquashAng", "uSeed", "uEnv",
 ] as const;
 
 export class CreatureRenderer {
@@ -401,7 +381,7 @@ export class CreatureRenderer {
         hy = c.r * 0.85;
         angle = Math.atan2(-c.vy, Math.abs(c.vx) + 1e-3) * dir;
       } else if (type === 1) {
-        hx = hy = c.r * 2.0; // room for the shadow and the squash
+        hx = hy = c.r * 1.35; // room for the squash
       } else {
         hx = hy = c.r * 1.1;
       }
@@ -414,8 +394,7 @@ export class CreatureRenderer {
       gl.uniform1f(u.uPhase, c.phase);
       gl.uniform1f(u.uAlpha, c.alpha);
       gl.uniform1f(u.uDir, dir);
-      gl.uniform1f(u.uTint, c.tint);
-      gl.uniform1f(u.uSpin, c.spin);
+      gl.uniform3f(u.uColor, c.color[0], c.color[1], c.color[2]);
       gl.uniform1f(u.uSquash, c.squash);
       gl.uniform1f(u.uSquashAng, -c.squashAng);
       gl.uniform1f(u.uSeed, (c.id * 0.6180339) % 1 * 10);

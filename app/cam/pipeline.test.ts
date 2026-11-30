@@ -6,6 +6,7 @@ import { Bouncer, touch } from "./physics";
 import { School } from "./creatures";
 import { contact } from "./spark";
 import { PROGRESSION, pickNote } from "./music";
+import { Palette, hueOf, spreadHues } from "./palette";
 
 const W = 100, H = 160;
 
@@ -182,5 +183,55 @@ describe("melody", () => {
     const sung = pickNote(88, em, 71);
     expect(sung).toBeLessThan(free);
     expect(em).toContain(sung % 12);
+  });
+});
+
+describe("Palette", () => {
+  const TAU = Math.PI * 2;
+  const gap = (a: number, b: number) => {
+    const d = Math.abs(a - b) % TAU;
+    return Math.min(d, TAU - d);
+  };
+  // left half saturated red, right half saturated blue
+  function twoTone() {
+    const px = new Uint8ClampedArray(W * H * 4);
+    for (let i = 0; i < W * H; i++) {
+      const red = i % W < W / 2;
+      px.set(red ? [220, 30, 30, 255] : [30, 40, 220, 255], i * 4);
+    }
+    return px;
+  }
+
+  it("turns the scene's colours into their complements", () => {
+    const p = new Palette();
+    p.update(twoTone(), W, H);
+    const red = hueOf([220 / 255, 30 / 255, 30 / 255]), blue = hueOf([30 / 255, 40 / 255, 220 / 255]);
+    const hues = p.colors.map(hueOf);
+    // some colour sits near red's complement (cyan-ish) and some near blue's (yellow-ish)
+    expect(Math.min(...hues.map((h) => gap(h, red + Math.PI)))).toBeLessThan(0.6);
+    expect(Math.min(...hues.map((h) => gap(h, blue + Math.PI)))).toBeLessThan(0.6);
+  });
+
+  it("keeps the five hues apart even in a one-colour scene, and in gamut", () => {
+    const px = scene([], 40); // grey noise
+    const p = new Palette();
+    p.update(px, W, H);
+    expect(p.colors).toHaveLength(5);
+    const hues = p.colors.map(hueOf);
+    for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) expect(gap(hues[i], hues[j])).toBeGreaterThan(0.6);
+    for (const c of p.colors) for (const v of c) expect(v >= 0 && v <= 1).toBe(true);
+  });
+
+  it("deals all five colours before repeating", () => {
+    const p = new Palette();
+    const key = (c: number[]) => c.join();
+    expect(new Set(Array.from({ length: 5 }, () => key(p.pick()))).size).toBe(5);
+  });
+
+  it("spreadHues pushes crowded hues apart", () => {
+    const h = [1, 1.05, 1.1, 1.12, 1.2];
+    spreadHues(h, 0.7);
+    const s = [...h].sort((a, b) => a - b);
+    for (let i = 0; i < s.length; i++) expect(gap(s[i], s[(i + 1) % s.length])).toBeGreaterThan(0.69);
   });
 });

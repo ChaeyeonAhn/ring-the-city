@@ -7,6 +7,7 @@ import { chimeReady, startChime } from "./chime";
 import { MODES, School, drawCreature } from "./creatures";
 import { DEFAULT_EDGE, EdgeField, type EdgeParams } from "./edges";
 import { HitDetector, pitch } from "./hits";
+import { Palette, css, type RGB } from "./palette";
 import { musicRunning, playNote, startMusic, stopMusic } from "./music";
 import { Bouncer } from "./physics";
 import { CreatureRenderer } from "./render";
@@ -23,7 +24,7 @@ export function Stage({ stream, debug, lang }: Props) {
   const glRef = useRef<HTMLCanvasElement>(null);
   const school = useRef(new School());
   const params = useRef<EdgeParams>({ ...DEFAULT_EDGE });
-  const [stats, setStats] = useState({ blobs: 0, fps: 0, ms: 0, hi: 0, rings: 0 });
+  const [stats, setStats] = useState<Stats>({ blobs: 0, fps: 0, ms: 0, hi: 0, rings: 0, src: [], out: [] });
   const tap = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -35,13 +36,15 @@ export function Stage({ stream, debug, lang }: Props) {
     const debugCanvas = document.createElement("canvas");
     const field = new EdgeField(), tracker = new BlobTracker(), hits = new HitDetector(), sparks = new Sparks();
     const bouncer = new Bouncer();
+    const palette = new Palette();
+    school.current.paint = () => palette.pick();
     const ballRing = new Map<number, number>(); // ball id → last ring time
 
     video.srcObject = stream;
     void video.play().catch(() => {});
 
     let raf = 0, last = 0, lastAnalysis = -1, ready = false;
-    let frames = 0, anaMs = 0, statsAt = 0, rings = 0;
+    let frames = 0, anaMs = 0, statsAt = 0, rings = 0, paletteAt = -1;
 
     const loop = (tms: number) => {
       raf = requestAnimationFrame(loop);
@@ -71,6 +74,10 @@ export function Stage({ stream, debug, lang }: Props) {
         sctx.drawImage(video, c.sx, c.sy, c.sw, c.sh, 0, 0, c.gw, c.gh);
         const px = sctx.getImageData(0, 0, c.gw, c.gh).data;
         tracker.update(field, field.update(px, c.gw, c.gh, params.current));
+        if (now - paletteAt > 0.25) {
+          paletteAt = now;
+          palette.update(px, c.gw, c.gh);
+        }
         gl?.setEnv(small);
         ready = true;
         frames++;
@@ -94,7 +101,7 @@ export function Stage({ stream, debug, lang }: Props) {
         const wait = playNote(p.midi, Math.min(1, b.impact / (650 * unit)) * (0.4 + 0.6 * p.velocity), "marimba", "16n");
         if (wait === null) continue;
         rings++;
-        sparks.add(b.x, b.y, b.ball.r, blob.strength, now + wait); // glows when its note sounds
+        sparks.add(b.x, b.y, b.ball.r, blob.strength, now + wait, b.ball.color); // glows when its note sounds
       }
       if (ballRing.size > 64) for (const [id, t] of ballRing) if (now - t > 2) ballRing.delete(id);
 
@@ -106,7 +113,7 @@ export function Stage({ stream, debug, lang }: Props) {
           rings++;
           const c = h.creature;
           const at = contact(field, c.x, c.y, c.r, W, H);
-          sparks.add(at.x, at.y, c.r, h.blob.strength, now + wait);
+          sparks.add(at.x, at.y, c.r, h.blob.strength, now + wait, c.color);
         }
       }
 
@@ -119,7 +126,10 @@ export function Stage({ stream, debug, lang }: Props) {
 
       if (debug && now - statsAt > 0.5) {
         const span = statsAt ? now - statsAt : 1;
-        setStats({ blobs: tracker.blobs.size, fps: frames / span, ms: frames ? anaMs / frames : 0, hi: field.hi, rings });
+        setStats({
+          blobs: tracker.blobs.size, fps: frames / span, ms: frames ? anaMs / frames : 0, hi: field.hi, rings,
+          src: palette.source, out: palette.colors,
+        });
         statsAt = now;
         frames = 0;
         anaMs = 0;
@@ -204,7 +214,15 @@ function drawDebug(
   ctx.restore();
 }
 
-type Stats = { blobs: number; fps: number; ms: number; hi: number; rings: number };
+type Stats = { blobs: number; fps: number; ms: number; hi: number; rings: number; src: RGB[]; out: RGB[] };
+
+const Swatches = ({ colors }: { colors: RGB[] }) => (
+  <div style={{ display: "flex", gap: 4 }}>
+    {colors.map((c, i) => (
+      <span key={i} style={{ width: 16, height: 16, background: css(c), outline: "1px solid rgba(255,255,255,0.4)" }} />
+    ))}
+  </div>
+);
 
 function DebugPanel({ params, stats }: { params: React.RefObject<EdgeParams>; stats: Stats }) {
   const [, force] = useState(0);
@@ -231,6 +249,8 @@ function DebugPanel({ params, stats }: { params: React.RefObject<EdgeParams>; st
       <div>
         {stats.fps.toFixed(0)} hz · {stats.ms.toFixed(1)} ms · hi {stats.hi.toFixed(2)} · {stats.rings} rings
       </div>
+      <Swatches colors={stats.src} />
+      <Swatches colors={stats.out} />
       {slider("floor", 0.04, 0.5, 0.01)}
       {slider("keep", 0.02, 0.3, 0.01)}
       {slider("ratio", 0.2, 1, 0.05)}

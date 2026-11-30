@@ -112,8 +112,7 @@ export class Bouncer {
     }
 
     for (const b of balls) {
-      // roll: spin follows the speed along the screen, squash springs back
-      b.spin += (b.vx / b.r) * dt;
+      // squash springs back
       b.squash *= Math.exp(-dt * 22);
       if (Math.hypot(b.vx, b.vy) < 30 * unit) b.still += dt;
       else b.still = 0;

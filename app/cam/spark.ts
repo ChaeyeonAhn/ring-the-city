@@ -1,14 +1,15 @@
 import type { EdgeField } from "./edges";
+import { css, type RGB } from "./palette";
 
 // When a creature rings an edge, only the spot it touched lights up: a soft white glow, fading in
-// half a second.
+// half a second, white at the heart and the creature's colour around it.
 //
 // Where: the edge cells in a small window around the creature, weighted by edge magnitude; their
 // mean is the contact point (their principal axis, the edge's direction, is kept for callers).
 
 const LIFE = 0.5;
 const MAX = 24;
-type Spark = { x: number; y: number; r: number; t0: number; peak: number };
+type Spark = { x: number; y: number; r: number; t0: number; peak: number; color: RGB };
 
 export type Contact = { x: number; y: number; dx: number; dy: number; found: boolean };
 
@@ -46,9 +47,9 @@ export function contact(field: EdgeField, x: number, y: number, r: number, W: nu
 export class Sparks {
   private list: Spark[] = [];
 
-  /** a soft white glow at (x, y) that lights up at time t0 (when its note sounds) */
-  add(x: number, y: number, r: number, strength: number, t0: number) {
-    this.list.push({ x, y, r: Math.min(30, Math.max(12, r * 1.5)), t0, peak: 0.5 + Math.min(1, strength / 0.6) * 0.4 });
+  /** a soft glow at (x, y) that lights up at time t0 (when its note sounds) */
+  add(x: number, y: number, r: number, strength: number, t0: number, color: RGB = [1, 1, 1]) {
+    this.list.push({ x, y, r: Math.min(30, Math.max(12, r * 1.5)), t0, peak: 0.5 + Math.min(1, strength / 0.6) * 0.4, color });
     if (this.list.length > MAX) this.list.shift();
   }
 
@@ -64,7 +65,8 @@ export class Sparks {
       const R = s.r * (0.8 + 0.4 * (1 - (1 - a) ** 3)); // blooms a little as it fades
       const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, R);
       g.addColorStop(0, "rgba(255,255,255,0.85)");
-      g.addColorStop(1, "rgba(255,255,255,0)");
+      g.addColorStop(0.4, css(s.color, 0.6));
+      g.addColorStop(1, css(s.color, 0));
       ctx.globalAlpha = fade;
       ctx.fillStyle = g;
       ctx.beginPath();

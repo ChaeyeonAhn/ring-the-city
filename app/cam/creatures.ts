@@ -1,3 +1,5 @@
+import { css, type RGB } from "./palette";
+
 // The virtual things that pass over the camera image. Screen space, CSS pixels.
 // Tapping the screen cycles the mode; the old creatures fade out while the new ones arrive.
 
@@ -21,29 +23,29 @@ export type Creature = {
   primed: boolean;
   lastRing: number;
   // rain balls (physics.ts)
-  spin: number; // roll angle, rad
   squash: number; // 0..1 impact flattening, springs back
   squashAng: number; // direction of the last impact normal (screen, y down)
   still: number; // seconds spent nearly motionless
-  /** 0 = black … 1 = white; the material's albedo */
-  tint: number;
+  /** body colour, sRGB 0..1: a complement of the camera's palette (palette.ts), fixed at spawn */
+  color: RGB;
 };
 
 let nextId = 1;
-const TINTS = [0.92, 0.92, 0.06, 0.06, 0.5]; // white and black silicone, the odd grey one
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
-function make(mode: Mode, x: number, y: number, vx: number, vy: number, r: number, alpha = 1): Creature {
+function make(mode: Mode, color: RGB, x: number, y: number, vx: number, vy: number, r: number, alpha = 1): Creature {
   return {
     id: nextId++, mode, x, y, vx, vy, r, phase: Math.random() * Math.PI * 2, alpha, leaving: false,
     seen: new Map(), primed: false, lastRing: -1,
-    spin: 0, squash: 0, squashAng: 0, still: 0, tint: TINTS[Math.floor(Math.random() * TINTS.length)],
+    squash: 0, squashAng: 0, still: 0, color,
   };
 }
 
 export class School {
   creatures: Creature[] = [];
   mode: Mode = "swim";
+  /** the colour of the next creature (Stage hooks this up to the camera palette) */
+  paint: () => RGB = () => [1, 1, 1];
   private spawnAcc = 0;
   private t = 0;
 
@@ -106,7 +108,7 @@ export class School {
         const dir = Math.random() < 0.5 ? 1 : -1;
         const r = rand(11, 18) * unit;
         this.creatures.push(
-          make("swim", dir > 0 ? -r * 3 : W + r * 3, rand(0.08, 0.92) * H, dir * rand(40, 95) * unit, 0, r),
+          make("swim", this.paint(), dir > 0 ? -r * 3 : W + r * 3, rand(0.08, 0.92) * H, dir * rand(40, 95) * unit, 0, r),
         );
       }
     } else if (this.mode === "rain") {
@@ -115,21 +117,20 @@ export class School {
       while (this.spawnAcc >= 1) {
         this.spawnAcc--;
         const r = rand(7, 13) * unit;
-        this.creatures.push(make("rain", rand(0.06, 0.94) * W, -r * 2, rand(-30, 30) * unit, rand(0, 80) * unit, r));
+        this.creatures.push(make("rain", this.paint(), rand(0.06, 0.94) * W, -r * 2, rand(-30, 30) * unit, rand(0, 80) * unit, r));
       }
     } else {
       // all floating bubbles appear at once, fading in where they are
       for (let k = active; k < 10; k++) {
         const r = rand(10, 22) * unit;
-        this.creatures.push(make("float", rand(0.1, 0.9) * W, rand(0.1, 0.9) * H, 0, 0, r, 0));
+        this.creatures.push(make("float", this.paint(), rand(0.1, 0.9) * W, rand(0.1, 0.9) * H, 0, 0, r, 0));
       }
     }
   }
 }
 
-// ---- drawing (black & white; a 1px dark rim keeps white shapes readable on bright camera images)
+// ---- 2D fallback drawing (a 1px dark rim keeps the shapes readable on bright camera images)
 
-const WHITE = "#ffffff";
 const INK = "rgba(10,10,10,0.85)";
 
 export function drawCreature(ctx: CanvasRenderingContext2D, c: Creature) {
@@ -137,15 +138,13 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: Creature) {
   ctx.save();
   ctx.globalAlpha = c.alpha;
   ctx.translate(c.x, c.y);
-  if (c.mode === "swim") drawFish(ctx, c);
+  const fill = css(c.color);
+  if (c.mode === "swim") drawFish(ctx, c, fill);
   else if (c.mode === "rain") {
     ctx.beginPath();
     ctx.arc(0, 0, c.r, 0, Math.PI * 2);
-    ctx.fillStyle = WHITE;
+    ctx.fillStyle = fill;
     ctx.fill();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = INK;
-    ctx.stroke();
   } else {
     ctx.beginPath();
     ctx.arc(0, 0, c.r + 1.25, 0, Math.PI * 2);
@@ -155,17 +154,17 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: Creature) {
     ctx.beginPath();
     ctx.arc(0, 0, c.r, 0, Math.PI * 2);
     ctx.lineWidth = 1.5;
-    ctx.strokeStyle = WHITE;
+    ctx.strokeStyle = fill;
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(-c.r * 0.38, -c.r * 0.38, c.r * 0.16, 0, Math.PI * 2);
-    ctx.fillStyle = WHITE;
+    ctx.fillStyle = "#ffffff";
     ctx.fill();
   }
   ctx.restore();
 }
 
-function drawFish(ctx: CanvasRenderingContext2D, c: Creature) {
+function drawFish(ctx: CanvasRenderingContext2D, c: Creature, fill: string) {
   const dir = c.vx >= 0 ? 1 : -1;
   ctx.scale(dir, 1);
   const L = c.r * 1.25, H = c.r * 0.62;
@@ -180,7 +179,7 @@ function drawFish(ctx: CanvasRenderingContext2D, c: Creature) {
   ctx.lineTo(-L * 1.35, -H * 0.9 + wag * H);
   ctx.lineTo(-L * 1.35, H * 0.9 + wag * H);
   ctx.closePath();
-  ctx.fillStyle = WHITE;
+  ctx.fillStyle = fill;
   ctx.fill();
   ctx.lineWidth = 1;
   ctx.strokeStyle = INK;
