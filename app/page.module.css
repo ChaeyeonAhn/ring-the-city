@@ -28,6 +28,15 @@
   text-align: center;
 }
 
+/* desktop: the title reads like the line under the QR (same size, weight, tracking) */
+.title.quiet,
+.phone {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: var(--fw-regular);
+  letter-spacing: var(--tracking);
+}
+
 .steps {
   list-style: none;
   margin: var(--sp-7) 0 0;
@@ -96,15 +105,15 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--sp-3);
-  margin-top: var(--sp-7); /* same drop as the mobile steps */
+  gap: var(--sp-4);
+  /* title ↔ QR ↔ line: one even gap. Hangul ink sits 1px high in its line box, so the title's
+     gap is 1px shorter to look the same as the caption's */
+  margin-top: calc(var(--sp-4) - 1px);
 }
 
 .phone {
   margin: 0;
   color: var(--white);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
 }
 
 .qr {

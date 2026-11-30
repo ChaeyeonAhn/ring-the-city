@@ -77,7 +77,7 @@ export default function Page() {
     <main className={s.page}>
       <section className={s.center}>
         <div className={s.column}>
-          <h1 className={s.title}>도시의 소리</h1>
+          <h1 className={phase === "desktop" ? `${s.title} ${s.quiet}` : s.title}>도시의 소리</h1>
           {phase === "gate" ? (
             <>
               <ol className={s.steps}>
