@@ -12,9 +12,10 @@ type Lang = "en" | "ko";
 
 const T = {
   en: {
-    sub: "The sound a city makes",
+    title: "ring the city",
+    lang: "Language",
     allow: "Allow camera",
-    volume: "Turn your volume up",
+    volume: "Turn volume up",
     resume: "Resume",
     insecure: "The camera needs a secure (HTTPS) page.",
     denied: "Camera access is blocked. Allow it in your browser settings and try again.",
@@ -23,9 +24,10 @@ const T = {
     here: "Use this computer's camera",
   },
   ko: {
-    sub: "도시가 내는 소리",
+    title: "도시의 소리",
+    lang: "언어 선택",
     allow: "카메라 허용",
-    volume: "볼륨을 높여 주세요",
+    volume: "볼륨 키우기",
     resume: "다시 시작",
     insecure: "카메라는 HTTPS 페이지에서만 열 수 있어요.",
     denied: "카메라 권한이 막혀 있어요. 브라우저 설정에서 허용한 뒤 다시 시도해 주세요.",
@@ -77,6 +79,7 @@ export default function Page() {
 
   useEffect(() => {
     document.documentElement.lang = lang;
+    document.title = T[lang].title;
   }, [lang]);
 
   const pickLang = (l: Lang) => {
@@ -110,34 +113,59 @@ export default function Page() {
   if (phase === "boot") return <main className={s.page} />;
 
   const t = T[lang];
+  const langPicker = (
+    <span className={s.box} role="group" aria-label="Language">
+      {(["ko", "en"] as const).map((l, i) => (
+        <span key={l} className={s.langItem}>
+          {i > 0 && <span aria-hidden>/</span>}
+          <button className={l === lang ? s.on : undefined} onClick={() => pickLang(l)} aria-pressed={l === lang}>
+            {l === "en" ? "ENG" : "한"}
+          </button>
+        </span>
+      ))}
+    </span>
+  );
   return (
     <main className={s.page}>
-      <nav className={`${s.lang} label`} aria-label="Language">
-        {(["ko", "en"] as const).map((l, i) => (
-          <span key={l} className={s.langItem}>
-            {i > 0 && <span aria-hidden>/</span>}
-            <button className={l === lang ? s.on : undefined} onClick={() => pickLang(l)} aria-pressed={l === lang}>
-              {l === "en" ? "EN" : "한"}
-            </button>
-          </span>
-        ))}
-      </nav>
       <section className={s.center}>
-        <h1 className={s.title}>Ring the City</h1>
-        <p className={s.sub}>{t.sub}</p>
-        {phase === "gate" ? (
-          <>
-            <button className={s.allow} onClick={start} disabled={starting}>
-              {resumed ? t.resume : t.allow}
-            </button>
-            <p className={s.volume}>{t.volume}</p>
-            {error && <p className={s.error}>{t[error]}</p>}
-          </>
-        ) : (
-          <Desktop phone={t.phone} here={t.here} />
-        )}
+        <div className={s.column}>
+          <h1 className={s.title}>{t.title}</h1>
+          {phase === "gate" ? (
+            <>
+              <ol className={s.steps}>
+                <Step n={1} label={t.lang}>{langPicker}</Step>
+                <Step n={2} label={t.volume} />
+                <Step n={3}>
+                  <button className={s.go} onClick={start} disabled={starting}>
+                    {resumed ? t.resume : t.allow}
+                  </button>
+                </Step>
+              </ol>
+              {error && <p className={s.error}>{t[error]}</p>}
+            </>
+          ) : (
+            <>
+              <ol className={s.steps}>
+                <Step n={1} label={t.lang}>{langPicker}</Step>
+              </ol>
+              <Desktop phone={t.phone} here={t.here} />
+            </>
+          )}
+        </div>
       </section>
     </main>
+  );
+}
+
+// 1. ---------- label [control]
+function Step({ n, label, children }: { n: number; label?: string; children?: React.ReactNode }) {
+  return (
+    <li className={s.step}>
+      <span className={s.num}>{n}.</span>
+      <span className={s.leader} aria-hidden />
+      {label && <span>{label}</span>}
+      {children}
+    </li>
   );
 }
 

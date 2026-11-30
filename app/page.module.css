@@ -10,15 +10,62 @@
   color: var(--white);
 }
 
-/* 한 / EN in one white-bordered box */
-.lang {
-  align-self: flex-end;
+.center {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding-bottom: var(--sp-8);
+}
+
+/* one narrow column: the title, then the steps as leader lines */
+.column {
+  width: min(100%, 320px);
+}
+
+.title {
+  font-size: var(--fs-h1);
+}
+
+.steps {
+  list-style: none;
+  margin: var(--sp-7) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+/* 1. ---------- label [control] */
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 40px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* a solid 1px rule between the number and the label */
+.leader {
+  flex: 1;
+  min-width: var(--sp-5);
+  height: 1px;
+  background: var(--white);
+  opacity: 0.4;
+}
+
+/* tappable things sit in a white 1px box */
+.box {
   display: flex;
   align-items: center;
   border: 1px solid var(--white);
   border-radius: 0;
-  padding: 0 var(--sp-2);
-  color: var(--white);
+  padding: 0 var(--sp-1);
 }
 
 .langItem {
@@ -30,74 +77,46 @@
   opacity: 0.4;
 }
 
-.lang button {
+.box button {
   font: inherit;
-  letter-spacing: inherit;
   color: var(--white);
   opacity: 0.4;
   background: none;
   border: 0;
-  padding: var(--sp-2) var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
   transition: opacity var(--dur-fast) var(--ease);
 }
 
-.lang button.on {
+.box button.on {
   opacity: 1;
 }
 
-.center {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  text-align: center;
-  padding-bottom: var(--sp-8);
-}
-
-.title {
-  font-size: var(--fs-h1);
-}
-
-.sub {
-  margin: var(--sp-2) 0 0;
-  color: rgba(255, 255, 255, 0.6);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.allow {
-  margin-top: var(--sp-8);
+.go {
   font: inherit;
-  font-size: var(--fs-small);
   color: var(--white);
   background: none;
   border: 1px solid var(--white);
   border-radius: 0;
-  padding: var(--sp-3) var(--sp-6);
+  padding: var(--sp-1) var(--sp-3);
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 
-.allow:active,
-.allow:hover {
+.go::after {
+  content: " →";
+}
+
+.go:active,
+.go:hover {
   background: var(--white);
   color: var(--black);
 }
 
-.allow:disabled {
+.go:disabled {
   opacity: 0.4;
 }
 
-.volume {
-  margin: var(--sp-4) 0 0;
-  color: rgba(255, 255, 255, 0.6);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
 .error {
-  margin: var(--sp-4) 0 0;
-  max-width: 300px;
+  margin: var(--sp-5) 0 0;
   color: rgba(255, 255, 255, 0.7);
   font-size: var(--fs-small);
   line-height: var(--lh-small);

@@ -15,7 +15,7 @@ const d2 = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Ring the City",
+  title: "ring the city",
   description: "Point your phone at the street. Things passing by ring when they touch an edge.",
 };
 
