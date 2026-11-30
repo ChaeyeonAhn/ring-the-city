@@ -56,43 +56,50 @@
   min-width: var(--sp-5);
   height: 1px;
   background: var(--white);
-  opacity: 0.4;
 }
 
-/* tappable things sit in a white 1px box */
-.box {
-  display: flex;
-  align-items: center;
+/* 한 | ENG: square segmented toggle, the white block slides to the chosen side */
+.toggle {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   border: 1px solid var(--white);
   border-radius: 0;
-  padding: 0 var(--sp-1);
 }
 
-.langItem {
-  display: flex;
-  align-items: center;
+/* pinned by its edges (not a translated 50% box) so it always meets the border exactly */
+.toggle::before {
+  content: "";
+  position: absolute;
+  inset: 0 50% 0 0;
+  background: var(--white);
+  transition: left var(--dur-base) var(--ease), right var(--dur-base) var(--ease);
 }
 
-.langItem > span {
-  opacity: 0.4;
+.toggle[data-on="en"]::before {
+  left: 50%;
+  right: 0;
 }
 
-.box button {
+.toggle button {
+  position: relative;
+  min-width: 48px;
   font: inherit;
+  letter-spacing: inherit;
   color: var(--white);
-  opacity: 0.4;
   background: none;
   border: 0;
-  padding: var(--sp-1) var(--sp-2);
-  transition: opacity var(--dur-fast) var(--ease);
+  padding: var(--sp-1) var(--sp-3);
+  transition: color var(--dur-base) var(--ease);
 }
 
-.box button.on {
-  opacity: 1;
+.toggle button.on {
+  color: var(--black);
 }
 
 .go {
   font: inherit;
+  letter-spacing: inherit;
   color: var(--white);
   background: none;
   border: 1px solid var(--white);

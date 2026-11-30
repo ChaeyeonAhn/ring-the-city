@@ -12,7 +12,7 @@ pnpm test         # 엣지·덩어리·음높이·물리·멜로디 단위 테�
 
 - `?debug`: 엣지 오버레이, 덩어리 id, 분석 Hz/ms, 임계값 슬라이더, 울린 횟수
 - 랜딩: `한 / EN` 토글 (기억됨), 볼륨 안내 → `Allow camera` 한 번에 진입. 카메라 화면 하단엔 `Tap to switch` / `탭해서 바꾸기`만
-- 폰트: D2Coding (OFL, `d2coding` 패키지의 한글 subset woff2를 `next/font/local`로)
+- 폰트: 시스템 Helvetica (자간 -0.02em), 한글은 시스템 고딕으로 대체
 - 화면 탭: 모드 순환 `swim → rain → float` (악기 celesta / marimba / bloop)
 
 ## 파이프라인 (`app/cam/`)

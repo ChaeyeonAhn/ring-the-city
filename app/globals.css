@@ -3,8 +3,22 @@
   --c-accent: #111111;
   --c-accent-hover: #5c5c5c;
   --c-accent-tint: #f2f2f2;
-  --font-sans: var(--font-d2), "D2Coding", ui-monospace, "SF Mono", Menlo, monospace;
-  --font-mono: var(--font-d2), "D2Coding", ui-monospace, "SF Mono", Menlo, monospace;
+  /* Helvetica everywhere, set a little tight; Hangul falls back to the system's Gothic */
+  --font-sans: "Helvetica Neue", Helvetica, Arial, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --font-mono: var(--font-sans);
+  --tracking: -0.02em;
+}
+
+html {
+  letter-spacing: var(--tracking);
+}
+
+h1 {
+  letter-spacing: -0.035em;
+}
+
+.label {
+  letter-spacing: var(--tracking);
 }
 
 html,

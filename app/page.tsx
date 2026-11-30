@@ -113,15 +113,13 @@ export default function Page() {
   if (phase === "boot") return <main className={s.page} />;
 
   const t = T[lang];
+  // a square two-way toggle: the white block slides under the chosen language
   const langPicker = (
-    <span className={s.box} role="group" aria-label="Language">
-      {(["ko", "en"] as const).map((l, i) => (
-        <span key={l} className={s.langItem}>
-          {i > 0 && <span aria-hidden>/</span>}
-          <button className={l === lang ? s.on : undefined} onClick={() => pickLang(l)} aria-pressed={l === lang}>
-            {l === "en" ? "ENG" : "한"}
-          </button>
-        </span>
+    <span className={s.toggle} data-on={lang} role="group" aria-label="Language">
+      {(["ko", "en"] as const).map((l) => (
+        <button key={l} className={l === lang ? s.on : undefined} onClick={() => pickLang(l)} aria-pressed={l === lang}>
+          {l === "en" ? "ENG" : "한"}
+        </button>
       ))}
     </span>
   );
