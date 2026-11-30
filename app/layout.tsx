@@ -3,6 +3,8 @@ import "./tokens.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  // absolute URLs for the share image (app/opengraph-image.png)
+  metadataBase: new URL("https://ring-the-city.vercel.app"),
   title: "도시의 소리",
   description: "폰을 거리에 비추면, 지나가는 것들이 가장자리에 닿을 때마다 소리가 나요.",
 };
