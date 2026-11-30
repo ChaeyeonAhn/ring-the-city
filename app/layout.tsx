@@ -3,8 +3,8 @@ import "./tokens.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "ring the city",
-  description: "Point your phone at the street. Things passing by ring when they touch an edge.",
+  title: "도시의 소리",
+  description: "폰을 거리에 비추면, 지나가는 것들이 가장자리에 닿을 때마다 소리가 나요.",
 };
 
 export const viewport: Viewport = {
@@ -18,7 +18,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="ko">
       <body>{children}</body>
     </html>
   );

@@ -16,9 +16,9 @@ import s from "./Stage.module.css";
 
 const ANALYSIS_HZ = 30;
 
-type Props = { stream: MediaStream; debug: boolean; lang: "en" | "ko" };
+type Props = { stream: MediaStream; debug: boolean };
 
-export function Stage({ stream, debug, lang }: Props) {
+export function Stage({ stream, debug }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const glRef = useRef<HTMLCanvasElement>(null);
@@ -165,7 +165,7 @@ export function Stage({ stream, debug, lang }: Props) {
       </div>
 
       <div className={s.bottom}>
-        <span className={`${s.hint} label`}>{lang === "ko" ? "탭해서 바꾸기" : "Tap to switch"}</span>
+        <span className={`${s.hint} label`}>탭해서 바꾸기</span>
       </div>
 
       {debug && (
