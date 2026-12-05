@@ -13,6 +13,7 @@ import { Bouncer } from "./physics";
 import { CreatureRenderer } from "./render";
 import { Sparks, contact } from "./spark";
 import s from "./Stage.module.css";
+import { count, screen, track } from "../track";
 
 const ANALYSIS_HZ = 30;
 
@@ -42,6 +43,16 @@ export function Stage({ stream, debug }: Props) {
 
     video.srcObject = stream;
     void video.play().catch(() => {});
+
+    screen(`camera:${school.current.mode}`);
+    const openedAt = performance.now();
+    let chimed = false;
+    const rang = () => {
+      count("chimes");
+      if (chimed) return;
+      chimed = true;
+      track("first_chime", { seconds: Math.round((performance.now() - openedAt) / 100) / 10 });
+    };
 
     let raf = 0, last = 0, lastAnalysis = -1, ready = false;
     let frames = 0, anaMs = 0, statsAt = 0, rings = 0, paletteAt = -1;
@@ -101,6 +112,7 @@ export function Stage({ stream, debug }: Props) {
         const wait = playNote(p.midi, Math.min(1, b.impact / (650 * unit)) * (0.4 + 0.6 * p.velocity), "marimba", "16n");
         if (wait === null) continue;
         rings++;
+        rang();
         sparks.add(b.x, b.y, b.ball.r, blob.strength, now + wait, b.ball.color); // glows when its note sounds
       }
       if (ballRing.size > 64) for (const [id, t] of ballRing) if (now - t > 2) ballRing.delete(id);
@@ -111,6 +123,7 @@ export function Stage({ stream, debug }: Props) {
           const wait = playNote(h.midi, h.velocity, h.voice, "8n");
           if (wait === null) continue;
           rings++;
+          rang();
           const c = h.creature;
           const at = contact(field, c.x, c.y, c.r, W, H);
           sparks.add(at.x, at.y, c.r, h.blob.strength, now + wait, c.color);
@@ -152,8 +165,11 @@ export function Stage({ stream, debug }: Props) {
     const t = tap.current;
     tap.current = null;
     if (!t || Math.hypot(e.clientX - t.x, e.clientY - t.y) > 12) return;
-    const next = MODES[(MODES.indexOf(school.current.mode) + 1) % MODES.length];
+    const from = school.current.mode;
+    const next = MODES[(MODES.indexOf(from) + 1) % MODES.length];
     school.current.setMode(next);
+    track("mode_switch", { from, to: next });
+    screen(`camera:${next}`);
   };
 
   return (

@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "next": "16.4.6",
+    "posthog-js": "^1.457.6",
     "qrcode": "^1.5.4",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

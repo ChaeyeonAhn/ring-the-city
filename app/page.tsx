@@ -6,6 +6,7 @@ import { keepAwake, openCamera, stopStream } from "./cam/camera";
 import { preloadChime, startChime } from "./cam/chime";
 import { Stage } from "./cam/Stage";
 import s from "./page.module.css";
+import { screen, track } from "./track";
 
 type Phase = "boot" | "desktop" | "gate" | "running";
 const T = {
@@ -50,6 +51,12 @@ export default function Page() {
     return () => document.removeEventListener("visibilitychange", onVis);
   }, []);
 
+  // the camera screen is named by Stage (it knows the mode)
+  useEffect(() => {
+    if (phase === "gate") screen("landing");
+    else if (phase === "desktop") screen("desktop_qr");
+  }, [phase]);
+
   const start = () => {
     setError(null);
     setStarting(true);
@@ -60,12 +67,16 @@ export default function Page() {
         streamRef.current = st;
         setStream(st);
         setPhase("running");
+        track("camera_result", { result: "granted", resumed });
         void keepAwake();
       })
       .catch((e: unknown) => {
-        if (e instanceof Error && e.message === "insecure") setError("insecure");
-        else if (e instanceof Error && e.name === "NotAllowedError") setError("denied");
-        else setError("failed");
+        const why =
+          e instanceof Error && e.message === "insecure" ? "insecure"
+          : e instanceof Error && e.name === "NotAllowedError" ? "denied"
+          : "failed";
+        setError(why);
+        track("camera_result", { result: why, resumed });
       })
       .finally(() => setStarting(false));
   };
