@@ -3,9 +3,10 @@ import { BlobTracker } from "./blobs";
 import { DEFAULT_EDGE, EdgeField } from "./edges";
 import { pitch } from "./hits";
 import { Bouncer, touch } from "./physics";
-import { School } from "./creatures";
+import { SNOW, School } from "./creatures";
+import { jingle } from "./sleigh";
 import { contact } from "./spark";
-import { PROGRESSION, pickNote } from "./music";
+import { PROGRESSION, XMAS_PROGRESSION, pickNote } from "./music";
 import { Palette, hueOf, spreadHues } from "./palette";
 
 const W = 100, H = 160;
@@ -233,5 +234,57 @@ describe("Palette", () => {
     spreadHues(h, 0.7);
     const s = [...h].sort((a, b) => a - b);
     for (let i = 0; i < s.length; i++) expect(gap(s[i], s[(i + 1) % s.length])).toBeGreaterThan(0.69);
+  });
+});
+
+describe("snow", () => {
+  it("falls straight down, sways a little, and keeps the screen full", () => {
+    const school = new School("snow");
+    school.step(0.016, 390, 800);
+    expect(school.creatures.length).toBe(SNOW.count);
+    const c = school.creatures[0];
+    const y0 = c.y;
+    let xMin = c.x, xMax = c.x;
+    for (let i = 0; i < 120; i++) {
+      school.step(1 / 60, 390, 800);
+      xMin = Math.min(xMin, c.x);
+      xMax = Math.max(xMax, c.x);
+    }
+    expect(c.y).toBeGreaterThan(y0 + 15); // two seconds of falling, never back up
+    expect(xMax - xMin).toBeLessThan(60);
+    for (let i = 0; i < 60 * 60; i++) school.step(1 / 60, 390, 800);
+    expect(school.creatures.filter((f) => f.mode === "snow").length).toBe(SNOW.count);
+  });
+
+  it("leaves the snow for the city's first mode", () => {
+    const school = new School("snow");
+    school.step(0.016, 390, 800);
+    school.setMode("swim");
+    expect(school.creatures.every((c) => c.leaving)).toBe(true);
+  });
+});
+
+describe("sleigh bells", () => {
+  it("is a short, normalized burst that dies away", () => {
+    const sr = 48000;
+    const a = jingle(sr, 1, "shake");
+    expect(a.length).toBe(Math.round(sr * 0.5));
+    let peak = 0;
+    for (const v of a) peak = Math.max(peak, Math.abs(v));
+    expect(peak).toBeCloseTo(0.8, 5);
+    const rms = (from: number, to: number) => Math.sqrt(a.slice(from, to).reduce((m, v) => m + v * v, 0) / (to - from));
+    expect(rms(sr * 0.05, sr * 0.15)).toBeGreaterThan(rms(sr * 0.38, sr * 0.46) * 5);
+    expect(a[a.length - 1]).toBe(0);
+  });
+
+  it("varies with the seed", () => {
+    expect(jingle(48000, 1, "shake")).not.toEqual(jingle(48000, 2, "shake"));
+  });
+});
+
+describe("christmas melody", () => {
+  it("snaps to the A7's C sharp, outside the city's key", () => {
+    const a7 = XMAS_PROGRESSION[1];
+    expect(pickNote(73, a7.pcs, null) % 12).toBe(1);
   });
 });

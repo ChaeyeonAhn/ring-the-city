@@ -3,8 +3,15 @@ import { css, type RGB } from "./palette";
 // The virtual things that pass over the camera image. Screen space, CSS pixels.
 // Tapping the screen cycles the mode; the old creatures fade out while the new ones arrive.
 
-export type Mode = "swim" | "rain" | "float";
+// "snow" is the Christmas page's own mode (/christmas), outside the tap cycle.
+export type Mode = "swim" | "rain" | "float" | "snow";
 export const MODES: Mode[] = ["swim", "rain", "float"];
+
+// Snow: soft white flakes falling straight through the city (no bouncing), swaying a little.
+// Each has a depth z (0 far … 1 near): near ones are bigger, faster, sway wider. Only the near
+// ones ring, so the twinkle stays a tune and not a wash.
+// hardness: like a brush's, the solid fraction of the radius before the soft falloff begins.
+export const SNOW = { count: 44, ringDepth: 0.62, r: [2.5, 12], hardness: 0.35, fall: [20, 68], sway: [5, 18] } as const;
 
 // Fish species: each has its own silhouette and markings (render.ts) and its own way of swimming.
 //   r       body radius range, px on a 390px phone
@@ -31,6 +38,8 @@ export type Creature = {
   phase: number;
   /** fish species, index into SPECIES (0 for balls and bubbles) */
   kind: number;
+  /** snow: depth, 0 far … 1 near (0 for the others) */
+  z: number;
   /** 0..1 fade; leaving creatures fade to 0 and are removed */
   alpha: number;
   leaving: boolean;
@@ -51,7 +60,7 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 function make(mode: Mode, color: RGB, x: number, y: number, vx: number, vy: number, r: number, alpha = 1, kind = 0): Creature {
   return {
-    id: nextId++, mode, kind, x, y, vx, vy, r, phase: Math.random() * Math.PI * 2, alpha, leaving: false,
+    id: nextId++, mode, kind, z: 0, x, y, vx, vy, r, phase: Math.random() * Math.PI * 2, alpha, leaving: false,
     seen: new Map(), primed: false, lastRing: -1,
     squash: 0, squashAng: 0, still: 0, color,
   };
@@ -59,7 +68,7 @@ function make(mode: Mode, color: RGB, x: number, y: number, vx: number, vy: numb
 
 export class School {
   creatures: Creature[] = [];
-  mode: Mode = "swim";
+  constructor(public mode: Mode = "swim") {}
   /** the colour of the next creature (Stage hooks this up to the camera palette) */
   paint: () => RGB = () => [1, 1, 1];
   private spawnAcc = 0;
@@ -102,6 +111,15 @@ export class School {
         c.y += c.vy * dt;
       } else if (c.mode === "rain") {
         // moved by physics.ts (gravity, edges, each other)
+      } else if (c.mode === "snow") {
+        const amp = (SNOW.sway[0] + (SNOW.sway[1] - SNOW.sway[0]) * c.z) * unit;
+        const rate = 0.5 + 0.4 * ((c.id * 0.618) % 1);
+        c.vx = Math.cos(c.phase * rate + c.id) * amp * rate;
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        const m = c.r * 2;
+        if (c.x < -m) c.x = W + m;
+        if (c.x > W + m) c.x = -m;
       } else {
         // slow drift: velocity follows a smooth wandering direction, with a slight upward pull
         const ang = Math.sin(c.phase * 0.31 + c.id) * 2.4 + Math.cos(c.phase * 0.17 + c.id * 1.3) * 1.6;
@@ -124,6 +142,7 @@ export class School {
       const m = c.r * 4;
       if (c.mode === "swim") return c.vx > 0 ? c.x < W + m : c.x > -m;
       if (c.mode === "rain") return c.y < H + m && c.x > -m && c.x < W + m;
+      if (c.mode === "snow") return c.y < H + m;
       return true;
     });
   }
@@ -150,6 +169,19 @@ export class School {
         const r = rand(7, 13) * unit;
         this.creatures.push(make("rain", this.paint(), rand(0.06, 0.94) * W, -r * 2, rand(-30, 30) * unit, rand(0, 80) * unit, r));
       }
+    } else if (this.mode === "snow") {
+      // the first fall fills the whole screen (fading in where they are); after that each flake
+      // that drops out the bottom is replaced by one just above the top
+      const fill = active === 0;
+      for (let k = active; k < SNOW.count; k++) {
+        const z = Math.random();
+        const r = (SNOW.r[0] + (SNOW.r[1] - SNOW.r[0]) * z ** 1.5) * unit;
+        const vy = (SNOW.fall[0] + (SNOW.fall[1] - SNOW.fall[0]) * z) * rand(0.85, 1.15) * unit;
+        const y = fill ? rand(0, 1) * H : -r * 2 - rand(0, 0.08) * H;
+        const c = make("snow", [1, 1, 1], rand(0, 1) * W, y, 0, vy, r, fill ? 0 : 1);
+        c.z = z;
+        this.creatures.push(c);
+      }
     } else {
       // all floating bubbles appear at once, fading in where they are
       for (let k = active; k < 10; k++) {
@@ -159,6 +191,9 @@ export class School {
     }
   }
 }
+
+/** peak opacity of a flake: far ones are fainter */
+export const snowOpacity = (c: Creature) => 0.5 + 0.45 * c.z;
 
 // ---- 2D fallback drawing (a 1px dark rim keeps the shapes readable on bright camera images)
 
@@ -171,7 +206,16 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: Creature) {
   ctx.translate(c.x, c.y);
   const fill = css(c.color);
   if (c.mode === "swim") drawFish(ctx, c, fill);
-  else if (c.mode === "rain") {
+  else if (c.mode === "snow") {
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, c.r);
+    g.addColorStop(0, `rgba(255,255,255,${snowOpacity(c)})`);
+    g.addColorStop(SNOW.hardness, `rgba(255,255,255,${snowOpacity(c)})`);
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, c.r, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (c.mode === "rain") {
     ctx.beginPath();
     ctx.arc(0, 0, c.r, 0, Math.PI * 2);
     ctx.fillStyle = fill;

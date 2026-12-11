@@ -6,10 +6,17 @@
 // happens: it waits for the next grid step (8th or 16th) and its pitch snaps to a tone of the chord
 // playing then, near where the old rule (blob size, touch height) put it, and not too far from the
 // previous note, so consecutive hits move like a melody instead of jumping around.
+//
+// The Christmas page (/christmas) plays a second style on the same transport: C major,
+// Cmaj9–A7–Dm9–G13 at 100 BPM with a light swing on the 8ths, sleigh bells (sleigh.ts) in place of
+// the hats, the snare softer. Switching style keeps the transport running.
 
 import { audioGraph, playVoice, ring, type Voice } from "./chime";
+import { jingle } from "./sleigh";
 
-const BPM = 92;
+export type Style = "city" | "xmas";
+const BPM: Record<Style, number> = { city: 92, xmas: 100 };
+const SWING = 0.17; // xmas: off-beat 8ths land this fraction of an 8th late
 
 export const PROGRESSION = [
   { name: "Em9", root: 40, pcs: [4, 7, 11, 2, 6], pad: [52, 55, 59, 62] },
@@ -18,9 +25,19 @@ export const PROGRESSION = [
   { name: "B7", root: 35, pcs: [11, 3, 6, 9], pad: [51, 54, 57, 59] },
 ];
 
-const BASS_STEPS: [number, number][] = [ // [16th step, semitones above the root]
-  [0, 0], [3, 0], [6, 12], [8, 0], [10, 7], [14, 12],
+export const XMAS_PROGRESSION = [
+  { name: "Cmaj9", root: 36, pcs: [0, 4, 7, 11, 2], pad: [52, 55, 59, 62] },
+  { name: "A7", root: 33, pcs: [9, 1, 4, 7], pad: [52, 55, 57, 61] },
+  { name: "Dm9", root: 38, pcs: [2, 5, 9, 0, 4], pad: [53, 57, 60, 64] },
+  { name: "G13", root: 31, pcs: [7, 11, 2, 5, 4], pad: [53, 57, 59, 64] },
 ];
+
+const PROGRESSIONS: Record<Style, typeof PROGRESSION> = { city: PROGRESSION, xmas: XMAS_PROGRESSION };
+
+const BASS_STEPS: Record<Style, [number, number][]> = { // [16th step, semitones above the root]
+  city: [[0, 0], [3, 0], [6, 12], [8, 0], [10, 7], [14, 12]],
+  xmas: [[0, 0], [6, 7], [8, 12], [12, 7], [14, -1]], // a bouncing root–fifth, then the chord's third (-1)
+};
 
 const LOW = 57, HIGH = 91; // melody range (midi, before each voice's own octave shift)
 const LEAP = 5; // semitones a melody may move freely; beyond that it costs
@@ -34,11 +51,16 @@ type Instruments = {
   bass: InstanceType<T["MonoSynth"]>;
   pad: InstanceType<T["PolySynth"]>;
   level: InstanceType<T["Volume"]>;
+  bells: InstanceType<T["Volume"]>;
+  shakes: InstanceType<T["ToneAudioBuffer"]>[];
+  hits: InstanceType<T["ToneAudioBuffer"]>[];
 };
 
 let inst: Instruments | null = null;
 let loop: InstanceType<T["Loop"]> | null = null;
 let running = false;
+let style: Style = "city";
+let nextBell = 0;
 let last = { midi: 76, at: -10 };
 const slots = new Map<number, number[]>(); // grid time (ms) → notes already there
 
@@ -48,8 +70,14 @@ function build() {
   const { T, out, reverb } = g;
   const level = new T.Volume(-60).connect(out);
   const snareFilter = new T.Filter(1800, "highpass").connect(level);
+  const bells = new T.Volume(-9).connect(level);
+  bells.connect(new T.Gain(0.25).connect(reverb));
+  const sr = T.getContext().sampleRate;
   inst = {
     level,
+    bells,
+    shakes: [1, 2, 3, 4].map((k) => new T.ToneAudioBuffer().fromArray(jingle(sr, k, "shake"))),
+    hits: [1, 2].map((k) => new T.ToneAudioBuffer().fromArray(jingle(sr, k, "hit"))),
     kick: new T.MembraneSynth({
       pitchDecay: 0.04,
       octaves: 6,
@@ -88,19 +116,69 @@ function build() {
     const ticks = tr.getTicksAtTime(time);
     const step = Math.floor(ticks / (tr.PPQ / 4)) % 16;
     const bar = Math.floor(ticks / (tr.PPQ * 4));
-    const chord = PROGRESSION[bar % PROGRESSION.length];
+    const prog = PROGRESSIONS[style];
+    const chord = prog[bar % prog.length];
     const hz = (m: number) => T.Frequency(m, "midi").toFrequency();
 
+    if (style === "xmas") {
+      xmasStep(T, step, bar, swing(step, time), chord);
+      return;
+    }
     if (step === 0 || step === 8 || (step === 6 && bar % 2 === 1) || (step === 10 && bar % 4 === 3)) {
       inst.kick.triggerAttackRelease("C1", "8n", time, step === 0 ? 1 : 0.8);
     }
     if (step === 4 || step === 12) inst.snare.triggerAttackRelease("16n", time, 0.8);
     if (step % 2 === 0) inst.hat.triggerAttackRelease(400, "32n", time, step % 4 === 2 ? 0.9 : 0.45);
-    const b = BASS_STEPS.find(([s]) => s === step);
+    const b = BASS_STEPS.city.find(([s]) => s === step);
     if (b) inst.bass.triggerAttackRelease(hz(chord.root + b[1]), "16n", time, step === 0 ? 1 : 0.75);
     if (step === 0) inst.pad.triggerAttackRelease(chord.pad.map(hz), "1m", time, 0.5);
   }, "16n");
   return g;
+}
+
+/** the off-beat 8ths of the xmas style come a little late */
+function swing(step: number, time: number) {
+  return style === "xmas" && step % 4 === 2 ? time + SWING * (30 / BPM.xmas) : time;
+}
+
+function bell(T: T, kind: "shake" | "hit", time: number, gain: number) {
+  if (!inst) return;
+  const bufs = kind === "hit" ? inst.hits : inst.shakes;
+  const src = new T.ToneBufferSource({ url: bufs[nextBell++ % bufs.length], playbackRate: 0.97 + Math.random() * 0.06 });
+  src.connect(inst.bells);
+  src.onended = () => src.dispose();
+  src.start(time, 0, undefined, gain);
+}
+
+function xmasStep(T: T, step: number, bar: number, time: number, chord: (typeof PROGRESSION)[number]) {
+  if (!inst) return;
+  const hz = (m: number) => T.Frequency(m, "midi").toFrequency();
+  if (step === 0 || step === 8 || (step === 14 && bar % 2 === 1)) {
+    inst.kick.triggerAttackRelease("C1", "8n", time, step === 0 ? 0.85 : 0.65);
+  }
+  if (step === 4 || step === 12) {
+    inst.snare.triggerAttackRelease("16n", time, 0.45);
+    bell(T, "hit", time, 1);
+  } else if (step % 2 === 0) {
+    bell(T, "shake", time, step % 4 === 0 ? 0.75 : 0.5);
+  } else if (bar % 4 === 3 && (step === 13 || step === 15)) {
+    bell(T, "shake", time, 0.4); // a little fill into the next round
+  }
+  const b = BASS_STEPS.xmas.find(([s]) => s === step);
+  const third = (chord.pcs[1] - (chord.root % 12) + 12) % 12; // major or minor, as the chord has it
+  if (b) inst.bass.triggerAttackRelease(hz(chord.root + (b[1] < 0 ? third : b[1])), "16n", time, step === 0 ? 1 : 0.7);
+  if (step === 0) inst.pad.triggerAttackRelease(chord.pad.map(hz), "1m", time, 0.5);
+}
+
+/** which groove plays: the city's, or the Christmas one. Switches on the fly if it is running */
+export function setMusicStyle(next: Style) {
+  if (next === style) return;
+  style = next;
+  last = { midi: 76, at: -10 };
+  const g = audioGraph();
+  if (!g || !running) return;
+  g.T.getTransport().bpm.rampTo(BPM[style], 1);
+  inst?.pad.releaseAll();
 }
 
 export function musicRunning() {
@@ -112,7 +190,7 @@ export function startMusic() {
   const g = inst ? audioGraph() : build();
   if (!g || !loop || !inst || running) return;
   const tr = g.T.getTransport();
-  tr.bpm.value = BPM;
+  tr.bpm.value = BPM[style];
   loop.start(0);
   tr.start("+0.05");
   inst.level.volume.cancelScheduledValues(g.T.now());
@@ -153,7 +231,13 @@ export function pickNote(target: number, pcs: number[], prev: number | null) {
  * Returns how many seconds from now it will sound, or null if it was dropped (the step is full or
  * already has this note). Without the groove running it just rings now.
  */
-export function playNote(target: number, velocity: number, voice: Voice, grid: "8n" | "16n"): number | null {
+export function playNote(
+  target: number,
+  velocity: number,
+  voice: Voice,
+  grid: "8n" | "16n",
+  slotMax = SLOT_MAX,
+): number | null {
   const g = audioGraph();
   if (!g || !running) {
     ring(target, velocity, voice);
@@ -161,15 +245,18 @@ export function playNote(target: number, velocity: number, voice: Voice, grid: "
   }
   const { T } = g;
   const tr = T.getTransport();
-  const at = tr.nextSubdivision(grid);
-  const bar = Math.floor(tr.getTicksAtTime(at) / (tr.PPQ * 4));
-  const chord = PROGRESSION[bar % PROGRESSION.length];
+  const grid0 = tr.nextSubdivision(grid);
+  const ticks = tr.getTicksAtTime(grid0);
+  const at = swing(Math.round(ticks / (tr.PPQ / 4)) % 16, grid0);
+  const bar = Math.floor(ticks / (tr.PPQ * 4));
+  const prog = PROGRESSIONS[style];
+  const chord = prog[bar % prog.length];
   const prev = at - last.at < 1.5 ? last.midi : null;
   const midi = pickNote(target, chord.pcs, prev);
 
   const key = Math.round(at * 1000);
   const here = slots.get(key) ?? [];
-  if (here.length >= SLOT_MAX || here.includes(midi)) return null;
+  if (here.length >= slotMax || here.includes(midi)) return null;
   here.push(midi);
   slots.set(key, here);
   if (slots.size > 64) for (const k of slots.keys()) if (k < key - 4000) slots.delete(k);

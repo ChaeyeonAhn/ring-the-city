@@ -1,5 +1,5 @@
 import type { Tracked } from "./blobs";
-import type { Creature, Mode } from "./creatures";
+import { SNOW, type Creature, type Mode } from "./creatures";
 import { scaleNote, type Voice } from "./chime";
 
 export type Hit = {
@@ -21,7 +21,9 @@ const REARM = 0.15; // a creature must be out of a blob this long (s) before it 
 const CREATURE_GAP = 0.18; // one creature rings at most this often
 const BLOB_GAP = 0.12; // one blob rings at most this often (several creatures entering together)
 
-const VOICE: Record<Mode, Voice> = { swim: "celesta", rain: "marimba", float: "bloop" };
+const SNOW_GAP = 0.6; // a flake rings at most this often
+
+const VOICE: Record<Mode, Voice> = { swim: "celesta", rain: "marimba", float: "bloop", snow: "glock" };
 
 // 9 sample points over the creature's disc, as offsets in units of r
 const RING = [[0, 0], ...Array.from({ length: 8 }, (_, k) => {
@@ -39,6 +41,7 @@ export class HitDetector {
     const here = new Set<number>();
     for (const c of creatures) {
       if (c.mode === "rain") continue; // balls ring when they bounce (physics.ts)
+      if (c.mode === "snow" && c.z < SNOW.ringDepth) continue; // far flakes are only scenery
       if (c.alpha < 0.5 || c.leaving) {
         c.primed = false; // fading in/out: track, but never ring
       }
@@ -59,7 +62,7 @@ export class HitDetector {
       }
       for (const [id, t] of c.seen) if (now - t > 1) c.seen.delete(id);
 
-      const canRing = c.primed && now - c.lastRing >= CREATURE_GAP;
+      const canRing = c.primed && now - c.lastRing >= (c.mode === "snow" ? SNOW_GAP : CREATURE_GAP);
       if (!c.primed && c.alpha >= 0.5 && !c.leaving) c.primed = true;
       if (!entered || !canRing) continue;
       if (now - (this.blobRing.get(entered.id) ?? -1) < BLOB_GAP) continue;
@@ -84,6 +87,6 @@ export function pitch(b: Tracked, grid: { w: number; h: number }, hitGy: number,
   const span = Math.max(1, b.y1 - b.y0);
   const height = Math.min(1, Math.max(0, (b.y1 - hitGy) / span));
   const steps = Math.round(height * 3) + (mode === "float" ? 4 : 0);
-  const velocity = Math.min(1, 0.3 + Math.min(1, b.strength / 0.6) * 0.6) * (mode === "float" ? 0.7 : 1);
+  const velocity = Math.min(1, 0.3 + Math.min(1, b.strength / 0.6) * 0.6) * (mode === "float" ? 0.7 : mode === "snow" ? 0.75 : 1);
   return { midi: scaleNote(base, steps), velocity };
 }

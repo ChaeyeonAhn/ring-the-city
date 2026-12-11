@@ -1,4 +1,4 @@
-import { SPECIES, type Creature } from "./creatures";
+import { SNOW, SPECIES, snowOpacity, type Creature } from "./creatures";
 
 // The creatures, rendered in WebGL2 on top of the camera image. Each one is a screen-aligned quad
 // whose fragment shader renders the thing itself:
@@ -11,6 +11,8 @@ import { SPECIES, type Creature } from "./creatures";
 //   bubble  a soap film: thin-film interference per wavelength (R, G, B) over a swirling,
 //           draining film thickness (thin and dark at the top, thick at the bottom), reflecting
 //           the scene and two window highlights, the far wall seen through it inverted.
+//   snow    a soft white dot, like a brush: solid out to SNOW.hardness of the radius, then
+//           (1 − t²)² falls smoothly to nothing at the rim, no hard edge anywhere.
 //
 // Each one wears its own colour (palette.ts: complements of the camera's dominant colours).
 // The environment is the camera image itself (the small analysis canvas, already cropped to the
@@ -39,7 +41,7 @@ precision highp float;
 in vec2 vLocal;
 out vec4 outColor;
 
-uniform int uType;        // 0 fish, 1 ball, 2 bubble
+uniform int uType;        // 0 fish, 1 ball, 2 bubble, 3 snow
 uniform int uKind;        // fish species (creatures.ts SPECIES)
 uniform float uR;         // radius, CSS px
 uniform float uPx;        // one device pixel in r units
@@ -58,6 +60,7 @@ uniform sampler2D uEnv;
 
 const vec3 LIGHT = vec3(-0.38, 0.78, 0.5);   // screen frame: upper left, in front
 const float PI = 3.14159265;
+const float SNOW_HARD = ${SNOW.hardness.toFixed(3)};
 
 vec3 toLin(vec3 c) { return pow(c, vec3(2.2)); }
 vec3 toSrgb(vec3 c) { return pow(max(c, 0.0), vec3(1.0 / 2.2)); }
@@ -397,10 +400,18 @@ vec4 bubble(vec2 q) {
   return vec4(toSrgb(c) * cov * uAlpha, veil);
 }
 
+vec4 snow(vec2 p) {
+  float t = clamp((length(p) - SNOW_HARD) / (1.0 - SNOW_HARD), 0.0, 1.0);
+  float a = 1.0 - t * t;
+  a = a * a * uAlpha;
+  return vec4(vec3(a), a); // premultiplied white
+}
+
 void main() {
   vec4 c;
   if (uType == 0) c = fish(vLocal);
   else if (uType == 1) c = ball(vLocal);
+  else if (uType == 3) c = snow(vLocal);
   else c = bubble(vLocal);
   if (c.a <= 0.0 && dot(c.rgb, c.rgb) <= 0.0) discard;
   outColor = c;
@@ -486,14 +497,17 @@ export class CreatureRenderer {
     gl.uniform1f(u.uTime, time);
     for (const c of creatures) {
       if (c.alpha <= 0.01) continue;
-      const type = c.mode === "swim" ? 0 : c.mode === "rain" ? 1 : 2;
-      let hx = c.r * 1.25, hy = c.r * 1.25, angle = 0, dir = 1;
+      const type = c.mode === "swim" ? 0 : c.mode === "rain" ? 1 : c.mode === "snow" ? 3 : 2;
+      let hx = c.r * 1.25, hy = c.r * 1.25, angle = 0, dir = 1, alpha = c.alpha;
       if (type === 0) {
         dir = c.vx >= 0 ? 1 : -1;
         [hx, hy] = SPECIES[c.kind].quad.map((k) => k * c.r);
         angle = Math.atan2(-c.vy, Math.abs(c.vx) + 1e-3) * dir;
       } else if (type === 1) {
         hx = hy = c.r * 1.35; // room for the squash
+      } else if (type === 3) {
+        hx = hy = c.r;
+        alpha *= snowOpacity(c);
       } else {
         hx = hy = c.r * 1.1;
       }
@@ -505,7 +519,7 @@ export class CreatureRenderer {
       gl.uniform1f(u.uR, c.r);
       gl.uniform1f(u.uPx, 1 / (c.r * (cw / Math.max(1, W))));
       gl.uniform1f(u.uPhase, c.phase);
-      gl.uniform1f(u.uAlpha, c.alpha);
+      gl.uniform1f(u.uAlpha, alpha);
       gl.uniform1f(u.uDir, dir);
       gl.uniform3f(u.uColor, c.color[0], c.color[1], c.color[2]);
       gl.uniform1f(u.uSquash, c.squash);

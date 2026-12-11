@@ -6,7 +6,7 @@
 type ToneModule = typeof import("tone");
 type Poly = InstanceType<ToneModule["PolySynth"]>;
 
-export type Voice = "celesta" | "marimba" | "kalimba" | "bloop";
+export type Voice = "celesta" | "marimba" | "kalimba" | "bloop" | "glock";
 
 let loaded: ToneModule | null = null;
 let loading: Promise<ToneModule> | null = null;
@@ -17,6 +17,8 @@ let celesta: Poly | null = null;
 let shimmer: Poly | null = null;
 let marimba: Poly | null = null;
 let kalimba: Poly | null = null;
+let glock: Poly | null = null;
+let glint: Poly | null = null;
 let bloops: InstanceType<ToneModule["Synth"]>[] = [];
 let bloopNext = 0;
 let lastAt = 0;
@@ -101,6 +103,25 @@ export function startChime(): Promise<void> {
     }).connect(delay);
     kalimba.maxPolyphony = 16;
 
+    // glockenspiel: a small steel bar, struck hard — FM at the bar's first overtone ratio (≈2.76) for
+    // the clang, which dies in a few tens of ms and leaves a long, nearly pure ring; plus the bright
+    // 5.4× partial that gives the "ting"
+    glock = new T.PolySynth(T.FMSynth, {
+      harmonicity: 2.76,
+      modulationIndex: 2.2,
+      oscillator: { type: "sine" },
+      modulation: { type: "sine" },
+      envelope: { attack: 0.001, decay: 2.6, sustain: 0, release: 2 },
+      modulationEnvelope: { attack: 0.001, decay: 0.06, sustain: 0, release: 0.05 },
+    }).connect(delay);
+    glock.maxPolyphony = 24;
+    glint = new T.PolySynth(T.Synth, {
+      oscillator: { type: "sine" },
+      envelope: { attack: 0.001, decay: 0.18, sustain: 0, release: 0.1 },
+      volume: -20,
+    }).connect(delay);
+    glint.maxPolyphony = 24;
+
     // bloop: an air bubble — a sine whose pitch jumps upward; round-robin pool of mono synths
     bloops = Array.from({ length: 6 }, () =>
       new T.Synth({
@@ -129,7 +150,7 @@ export function ring(midi: number, velocity: number, voice: Voice = "celesta") {
 
 /** one note of `voice` at audio-context time `time` (music.ts schedules these on the beat grid) */
 export function playVoice(voice: Voice, midi: number, velocity: number, time: number) {
-  if (!tone || !celesta || !shimmer || !marimba || !kalimba) return;
+  if (!tone || !celesta || !shimmer || !marimba || !kalimba || !glock || !glint) return;
   const hz = (m: number) => tone!.Frequency(m, "midi").toFrequency();
   if (voice === "celesta") {
     const f = hz(midi);
@@ -137,6 +158,10 @@ export function playVoice(voice: Voice, midi: number, velocity: number, time: nu
     shimmer.triggerAttackRelease(f * 2.76, 0.4, time, velocity * 0.8);
   } else if (voice === "marimba") {
     marimba.triggerAttackRelease(hz(midi - 12), 0.5, time, velocity);
+  } else if (voice === "glock") {
+    const f = hz(midi + 12); // glockenspiel sounds an octave above the melody line
+    glock.triggerAttackRelease(f, 2.4, time, velocity * 0.8);
+    glint.triggerAttackRelease(f * 5.4, 0.15, time, velocity * 0.6);
   } else if (voice === "kalimba") {
     kalimba.triggerAttackRelease(hz(midi - 12), 1.0, time, velocity * 0.9);
   } else {

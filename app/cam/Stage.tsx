@@ -8,7 +8,7 @@ import { MODES, School, drawCreature } from "./creatures";
 import { DEFAULT_EDGE, EdgeField, type EdgeParams } from "./edges";
 import { HitDetector, pitch } from "./hits";
 import { Palette, css, type RGB } from "./palette";
-import { musicRunning, playNote, startMusic, stopMusic } from "./music";
+import { musicRunning, playNote, setMusicStyle, startMusic, stopMusic } from "./music";
 import { Bouncer } from "./physics";
 import { CreatureRenderer } from "./render";
 import { Sparks, contact } from "./spark";
@@ -17,13 +17,15 @@ import { count, screen, track } from "../track";
 
 const ANALYSIS_HZ = 30;
 
-type Props = { stream: MediaStream; debug: boolean };
+// xmas: the Christmas page — snow and the Christmas groove; the first tap returns to the city's
+// three modes (onLeaveXmas lets the page drop the /christmas address).
+type Props = { stream: MediaStream; debug: boolean; xmas?: boolean; onLeaveXmas?: () => void };
 
-export function Stage({ stream, debug }: Props) {
+export function Stage({ stream, debug, xmas = false, onLeaveXmas }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const glRef = useRef<HTMLCanvasElement>(null);
-  const school = useRef(new School());
+  const school = useRef(new School(xmas ? "snow" : "swim"));
   const params = useRef<EdgeParams>({ ...DEFAULT_EDGE });
   const [stats, setStats] = useState<Stats>({ blobs: 0, fps: 0, ms: 0, hi: 0, rings: 0, src: [], out: [] });
   const tap = useRef<{ x: number; y: number } | null>(null);
@@ -41,6 +43,7 @@ export function Stage({ stream, debug }: Props) {
     school.current.paint = () => palette.pick();
     const ballRing = new Map<number, number>(); // ball id → last ring time
 
+    setMusicStyle(school.current.mode === "snow" ? "xmas" : "city"); // before the beat starts
     video.srcObject = stream;
     void video.play().catch(() => {});
 
@@ -120,7 +123,7 @@ export function Stage({ stream, debug }: Props) {
       if (ready) {
         const found = hits.check(creatures, grid, W, H, now);
         for (const h of found) {
-          const wait = playNote(h.midi, h.velocity, h.voice, "8n");
+          const wait = playNote(h.midi, h.velocity, h.voice, "8n", h.creature.mode === "snow" ? 2 : undefined);
           if (wait === null) continue;
           rings++;
           rang();
@@ -166,8 +169,12 @@ export function Stage({ stream, debug }: Props) {
     tap.current = null;
     if (!t || Math.hypot(e.clientX - t.x, e.clientY - t.y) > 12) return;
     const from = school.current.mode;
-    const next = MODES[(MODES.indexOf(from) + 1) % MODES.length];
+    const next = MODES[(MODES.indexOf(from) + 1) % MODES.length]; // snow (not in the cycle) → swim
     school.current.setMode(next);
+    if (from === "snow") {
+      setMusicStyle("city");
+      onLeaveXmas?.();
+    }
     track("mode_switch", { from, to: next });
     screen(`camera:${next}`);
   };
