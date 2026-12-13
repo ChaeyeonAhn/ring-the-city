@@ -4,7 +4,7 @@ import { DEFAULT_EDGE, EdgeField } from "./edges";
 import { pitch } from "./hits";
 import { Bouncer, touch } from "./physics";
 import { SNOW, School } from "./creatures";
-import { jingle } from "./sleigh";
+import { SLICE, SLICES, slice } from "./sleigh";
 import { contact } from "./spark";
 import { PROGRESSION, XMAS_PROGRESSION, pickNote } from "./music";
 import { Palette, hueOf, spreadHues } from "./palette";
@@ -265,20 +265,22 @@ describe("snow", () => {
 });
 
 describe("sleigh bells", () => {
-  it("is a short, normalized burst that dies away", () => {
-    const sr = 48000;
-    const a = jingle(sr, 1, "shake");
-    expect(a.length).toBe(Math.round(sr * 0.5));
-    let peak = 0;
-    for (const v of a) peak = Math.max(peak, Math.abs(v));
-    expect(peak).toBeCloseTo(0.8, 5);
-    const rms = (from: number, to: number) => Math.sqrt(a.slice(from, to).reduce((m, v) => m + v * v, 0) / (to - from));
-    expect(rms(sr * 0.05, sr * 0.15)).toBeGreaterThan(rms(sr * 0.38, sr * 0.46) * 5);
-    expect(a[a.length - 1]).toBe(0);
+  it("cuts slices that stay inside the recording, in order, without overlapping much", () => {
+    for (const kind of ["shake", "hit"] as const) {
+      for (const { at, gain } of SLICES[kind]) {
+        expect(at).toBeGreaterThanOrEqual(0);
+        expect(at + SLICE).toBeLessThan(4.5);
+        expect(gain).toBeGreaterThan(0);
+      }
+    }
+    const all = [...SLICES.shake, ...SLICES.hit].map((s) => s.at).sort((x, y) => x - y);
+    for (let i = 1; i < all.length; i++) expect(all[i] - all[i - 1]).toBeGreaterThan(SLICE - 0.01);
   });
 
-  it("varies with the seed", () => {
-    expect(jingle(48000, 1, "shake")).not.toEqual(jingle(48000, 2, "shake"));
+  it("cycles through the slices of a kind", () => {
+    expect(slice("hit", 0)).toBe(SLICES.hit[0]);
+    expect(slice("hit", SLICES.hit.length)).toBe(SLICES.hit[0]);
+    expect(slice("shake", -1)).toBe(SLICES.shake[SLICES.shake.length - 1]);
   });
 });
 

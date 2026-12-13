@@ -8,11 +8,11 @@
 // previous note, so consecutive hits move like a melody instead of jumping around.
 //
 // The Christmas page (/christmas) plays a second style on the same transport: C major,
-// Cmaj9–A7–Dm9–G13 at 100 BPM with a light swing on the 8ths, sleigh bells (sleigh.ts) in place of
+// Cmaj9–A7–Dm9–G13 at 100 BPM with a light swing on the 8ths, sleigh bells (slices of a recording, sleigh.ts) in place of
 // the hats, the snare softer. Switching style keeps the transport running.
 
 import { audioGraph, playVoice, ring, type Voice } from "./chime";
-import { jingle } from "./sleigh";
+import { BELL_URL, FADE_IN, FADE_OUT, SLICE, slice } from "./sleigh";
 
 export type Style = "city" | "xmas";
 const BPM: Record<Style, number> = { city: 92, xmas: 100 };
@@ -52,8 +52,7 @@ type Instruments = {
   pad: InstanceType<T["PolySynth"]>;
   level: InstanceType<T["Volume"]>;
   bells: InstanceType<T["Volume"]>;
-  shakes: InstanceType<T["ToneAudioBuffer"]>[];
-  hits: InstanceType<T["ToneAudioBuffer"]>[];
+  bellRec: InstanceType<T["ToneAudioBuffer"]>; // the sleigh-bell recording; loads in the background
 };
 
 let inst: Instruments | null = null;
@@ -70,14 +69,12 @@ function build() {
   const { T, out, reverb } = g;
   const level = new T.Volume(-60).connect(out);
   const snareFilter = new T.Filter(1800, "highpass").connect(level);
-  const bells = new T.Volume(-9).connect(level);
+  const bells = new T.Volume(-3).connect(level); // the recording is quieter than the old synthesized bells
   bells.connect(new T.Gain(0.25).connect(reverb));
-  const sr = T.getContext().sampleRate;
   inst = {
     level,
     bells,
-    shakes: [1, 2, 3, 4].map((k) => new T.ToneAudioBuffer().fromArray(jingle(sr, k, "shake"))),
-    hits: [1, 2].map((k) => new T.ToneAudioBuffer().fromArray(jingle(sr, k, "hit"))),
+    bellRec: new T.ToneAudioBuffer(BELL_URL),
     kick: new T.MembraneSynth({
       pitchDecay: 0.04,
       octaves: 6,
@@ -142,12 +139,17 @@ function swing(step: number, time: number) {
 }
 
 function bell(T: T, kind: "shake" | "hit", time: number, gain: number) {
-  if (!inst) return;
-  const bufs = kind === "hit" ? inst.hits : inst.shakes;
-  const src = new T.ToneBufferSource({ url: bufs[nextBell++ % bufs.length], playbackRate: 0.97 + Math.random() * 0.06 });
+  if (!inst || !inst.bellRec.loaded) return; // still loading: the groove plays on without bells
+  const s = slice(kind, nextBell++);
+  const src = new T.ToneBufferSource({
+    url: inst.bellRec,
+    playbackRate: 0.97 + Math.random() * 0.06,
+    fadeIn: FADE_IN,
+    fadeOut: FADE_OUT,
+  });
   src.connect(inst.bells);
   src.onended = () => src.dispose();
-  src.start(time, 0, undefined, gain);
+  src.start(time, s.at, SLICE, gain * s.gain);
 }
 
 function xmasStep(T: T, step: number, bar: number, time: number, chord: (typeof PROGRESSION)[number]) {
