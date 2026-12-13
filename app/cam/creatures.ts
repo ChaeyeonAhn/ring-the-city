@@ -3,9 +3,9 @@ import { css, type RGB } from "./palette";
 // The virtual things that pass over the camera image. Screen space, CSS pixels.
 // Tapping the screen cycles the mode; the old creatures fade out while the new ones arrive.
 
-// "snow" is the Christmas page's own mode (/christmas), outside the tap cycle.
+// "snow" is the Christmas mode: the last stop of the tap cycle, and where /christmas starts.
 export type Mode = "swim" | "rain" | "float" | "snow";
-export const MODES: Mode[] = ["swim", "rain", "float"];
+export const MODES: Mode[] = ["swim", "rain", "float", "snow"];
 
 // Snow: soft white flakes falling straight through the city (no bouncing), swaying a little.
 // Each has a depth z (0 far … 1 near): near ones are bigger, faster, sway wider. Only the near

@@ -17,8 +17,9 @@ import { count, screen, track } from "../track";
 
 const ANALYSIS_HZ = 30;
 
-// xmas: the Christmas page — snow and the Christmas groove; the first tap returns to the city's
-// three modes (onLeaveXmas lets the page drop the /christmas address).
+// xmas: the Christmas page — starts on snow and the Christmas groove. Snow is also the last stop of
+// the tap cycle (swim → rain → float → snow); leaving it switches back to the city groove, and
+// onLeaveXmas lets the page drop the /christmas address.
 type Props = { stream: MediaStream; debug: boolean; xmas?: boolean; onLeaveXmas?: () => void };
 
 export function Stage({ stream, debug, xmas = false, onLeaveXmas }: Props) {
@@ -169,8 +170,9 @@ export function Stage({ stream, debug, xmas = false, onLeaveXmas }: Props) {
     tap.current = null;
     if (!t || Math.hypot(e.clientX - t.x, e.clientY - t.y) > 12) return;
     const from = school.current.mode;
-    const next = MODES[(MODES.indexOf(from) + 1) % MODES.length]; // snow (not in the cycle) → swim
+    const next = MODES[(MODES.indexOf(from) + 1) % MODES.length];
     school.current.setMode(next);
+    if (next === "snow") setMusicStyle("xmas");
     if (from === "snow") {
       setMusicStyle("city");
       onLeaveXmas?.();
