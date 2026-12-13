@@ -8,17 +8,15 @@
 // previous note, so consecutive hits move like a melody instead of jumping around.
 //
 // The Christmas page (/christmas) plays a second style on the same transport: C major,
-// Cmaj9–A7–Dm9–G13 at 100 BPM with a light swing on the 8ths, no hats, the snare softer, and every
-// other bar three shakes of a sleigh bell (sleigh.ts). Switching style keeps the transport running.
+// Cmaj9–A7–Dm9–G13 at 100 BPM with a light swing on the 8ths, no hats, the snare softer, and a
+// sleigh-bell shake with the snare on 2 and 4 (sleigh.ts). Switching style keeps the transport running.
 
 import { audioGraph, playVoice, ring, type Voice } from "./chime";
-import { BELL_URL, FADE_IN, FADE_OUT, GAIN, START } from "./sleigh";
+import { BELL_URL, FADE_IN, FADE_OUT, GAIN, LEAD, START } from "./sleigh";
 
 export type Style = "city" | "xmas";
 const BPM: Record<Style, number> = { city: 92, xmas: 100 };
 const SWING = 0.17; // xmas: off-beat 8ths land this fraction of an 8th late
-const BELL_STEPS = [10, 12, 14]; // xmas: the sleigh-bell phrase, 16th steps of every other bar
-const BELL_GAINS = [0.6, 0.75, 1]; // swelling into the next bar
 
 export const PROGRESSION = [
   { name: "Em9", root: 40, pcs: [4, 7, 11, 2, 6], pad: [52, 55, 59, 62] },
@@ -149,7 +147,8 @@ function bell(T: T, time: number, gain: number) {
   });
   src.connect(inst.bells);
   src.onended = () => src.dispose();
-  src.start(time, START, inst.bellRec.duration - START, gain * GAIN);
+  // start a little early so the loudest part of the shake, not its quiet rattle, lands on the beat
+  src.start(Math.max(time - LEAD, T.now()), START, inst.bellRec.duration - START, gain * GAIN);
 }
 
 function xmasStep(T: T, step: number, bar: number, time: number, chord: (typeof PROGRESSION)[number]) {
@@ -158,10 +157,10 @@ function xmasStep(T: T, step: number, bar: number, time: number, chord: (typeof 
   if (step === 0 || step === 8 || (step === 14 && bar % 2 === 1)) {
     inst.kick.triggerAttackRelease("C1", "8n", time, step === 0 ? 0.85 : 0.65);
   }
-  if (step === 4 || step === 12) inst.snare.triggerAttackRelease("16n", time, 0.45);
-  // sleigh bells now and then: every other bar, three shakes on the last 8ths, then out
-  const shake = bar % 2 === 1 ? BELL_STEPS.indexOf(step) : -1;
-  if (shake >= 0) bell(T, time, BELL_GAINS[shake]);
+  if (step === 4 || step === 12) {
+    inst.snare.triggerAttackRelease("16n", time, 0.45);
+    bell(T, time, step === 12 ? 1 : 0.85); // sleigh bell on 2 and 4, with the snare
+  }
   const b = BASS_STEPS.xmas.find(([s]) => s === step);
   const third = (chord.pcs[1] - (chord.root % 12) + 12) % 12; // major or minor, as the chord has it
   if (b) inst.bass.triggerAttackRelease(hz(chord.root + (b[1] < 0 ? third : b[1])), "16n", time, step === 0 ? 1 : 0.7);
