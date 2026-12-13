@@ -8,11 +8,11 @@
 // previous note, so consecutive hits move like a melody instead of jumping around.
 //
 // The Christmas page (/christmas) plays a second style on the same transport: C major,
-// Cmaj9–A7–Dm9–G13 at 100 BPM with a light swing on the 8ths, sleigh bells (slices of a recording, sleigh.ts) in place of
+// Cmaj9–A7–Dm9–G13 at 100 BPM with a light swing on the 8ths, sleigh bells (one recorded shake, sleigh.ts) in place of
 // the hats, the snare softer. Switching style keeps the transport running.
 
 import { audioGraph, playVoice, ring, type Voice } from "./chime";
-import { BELL_URL, FADE_IN, FADE_OUT, SLICE, slice } from "./sleigh";
+import { BELL_URL, FADE_IN, FADE_OUT, GAIN, START } from "./sleigh";
 
 export type Style = "city" | "xmas";
 const BPM: Record<Style, number> = { city: 92, xmas: 100 };
@@ -52,14 +52,13 @@ type Instruments = {
   pad: InstanceType<T["PolySynth"]>;
   level: InstanceType<T["Volume"]>;
   bells: InstanceType<T["Volume"]>;
-  bellRec: InstanceType<T["ToneAudioBuffer"]>; // the sleigh-bell recording; loads in the background
+  bellRec: InstanceType<T["ToneAudioBuffer"]>; // the sleigh-bell shake; loads in the background
 };
 
 let inst: Instruments | null = null;
 let loop: InstanceType<T["Loop"]> | null = null;
 let running = false;
 let style: Style = "city";
-let nextBell = 0;
 let last = { midi: 76, at: -10 };
 const slots = new Map<number, number[]>(); // grid time (ms) → notes already there
 
@@ -138,9 +137,8 @@ function swing(step: number, time: number) {
   return style === "xmas" && step % 4 === 2 ? time + SWING * (30 / BPM.xmas) : time;
 }
 
-function bell(T: T, kind: "shake" | "hit", time: number, gain: number) {
+function bell(T: T, time: number, gain: number) {
   if (!inst || !inst.bellRec.loaded) return; // still loading: the groove plays on without bells
-  const s = slice(kind, nextBell++);
   const src = new T.ToneBufferSource({
     url: inst.bellRec,
     playbackRate: 0.97 + Math.random() * 0.06,
@@ -149,7 +147,7 @@ function bell(T: T, kind: "shake" | "hit", time: number, gain: number) {
   });
   src.connect(inst.bells);
   src.onended = () => src.dispose();
-  src.start(time, s.at, SLICE, gain * s.gain);
+  src.start(time, START, inst.bellRec.duration - START, gain * GAIN);
 }
 
 function xmasStep(T: T, step: number, bar: number, time: number, chord: (typeof PROGRESSION)[number]) {
@@ -160,11 +158,11 @@ function xmasStep(T: T, step: number, bar: number, time: number, chord: (typeof 
   }
   if (step === 4 || step === 12) {
     inst.snare.triggerAttackRelease("16n", time, 0.45);
-    bell(T, "hit", time, 1);
+    bell(T, time, 1); // 2 and 4
   } else if (step % 2 === 0) {
-    bell(T, "shake", time, step % 4 === 0 ? 0.75 : 0.5);
+    bell(T, time, step % 4 === 0 ? 0.75 : 0.5);
   } else if (bar % 4 === 3 && (step === 13 || step === 15)) {
-    bell(T, "shake", time, 0.4); // a little fill into the next round
+    bell(T, time, 0.4); // a little fill into the next round
   }
   const b = BASS_STEPS.xmas.find(([s]) => s === step);
   const third = (chord.pcs[1] - (chord.root % 12) + 12) % 12; // major or minor, as the chord has it

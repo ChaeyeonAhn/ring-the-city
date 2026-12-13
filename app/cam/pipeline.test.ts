@@ -4,7 +4,7 @@ import { DEFAULT_EDGE, EdgeField } from "./edges";
 import { pitch } from "./hits";
 import { Bouncer, touch } from "./physics";
 import { SNOW, School } from "./creatures";
-import { SLICE, SLICES, slice } from "./sleigh";
+import { FADE_IN, FADE_OUT, START } from "./sleigh";
 import { contact } from "./spark";
 import { PROGRESSION, XMAS_PROGRESSION, pickNote } from "./music";
 import { Palette, hueOf, spreadHues } from "./palette";
@@ -265,22 +265,9 @@ describe("snow", () => {
 });
 
 describe("sleigh bells", () => {
-  it("cuts slices that stay inside the recording, in order, without overlapping much", () => {
-    for (const kind of ["shake", "hit"] as const) {
-      for (const { at, gain } of SLICES[kind]) {
-        expect(at).toBeGreaterThanOrEqual(0);
-        expect(at + SLICE).toBeLessThan(4.5);
-        expect(gain).toBeGreaterThan(0);
-      }
-    }
-    const all = [...SLICES.shake, ...SLICES.hit].map((s) => s.at).sort((x, y) => x - y);
-    for (let i = 1; i < all.length; i++) expect(all[i] - all[i - 1]).toBeGreaterThan(SLICE - 0.01);
-  });
-
-  it("cycles through the slices of a kind", () => {
-    expect(slice("hit", 0)).toBe(SLICES.hit[0]);
-    expect(slice("hit", SLICES.hit.length)).toBe(SLICES.hit[0]);
-    expect(slice("shake", -1)).toBe(SLICES.shake[SLICES.shake.length - 1]);
+  it("starts inside the 0.33 s recording, leaving room for the fade", () => {
+    expect(START).toBeGreaterThanOrEqual(0);
+    expect(0.33 - START).toBeGreaterThan(FADE_IN + FADE_OUT);
   });
 });
 
